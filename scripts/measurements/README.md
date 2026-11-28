@@ -87,7 +87,7 @@ python3 scripts/measurements/armature/analyze_armature.py "scripts/measurements/
 
 ### `shutdown.py`
 
-Applies velocity damping, disables the selected motors, and verifies their operating mode before power-off. Prints a per-channel table with one status per motor (`stopped`, `active`, `unconfirmed`, `send_failed`, `channel_unavailable`, `interrupted`); exits `1` unless every selected motor is `stopped`. Ctrl-C still sends a stop to every remaining motor on an open bus.
+Applies velocity damping (not to RS10P, which gets the stop frame only), disables the selected motors, and verifies their operating mode before power-off. Prints a per-channel table with one status per motor (`stopped`, `active`, `unconfirmed`, `send_failed`, `channel_unavailable`, `interrupted`); exits `1` unless every selected motor is `stopped`. Ctrl-C still sends a stop to every remaining motor on an open bus.
 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
@@ -560,9 +560,9 @@ Enables stationary motors with velocity damping and records type `0x02` position
 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
-| - | `--motor-id` | All motors | Select one or more motors to capture |
+| - | `--motor-id` | All motors except RS10P | Select one or more motors to capture |
 | - | `--duration` | `60` | Set simultaneous capture time per active CAN channel |
-| - | `--allow-placeholder-limits` | Off | Allow head and arm motors (`16`–`27`), whose joint limits are PLACEHOLDERs; limit checks still use them; RS10P (`17`, `22`) stays refused |; needed for the default set
+| - | `--allow-placeholder-limits` | Off | Allow head and arm motors (`16`–`27`), whose joint limits are PLACEHOLDERs; limit checks still use them; RS10P (`17`, `22`) stays refused; needed for the default set |
 
 ```bash
 # Example

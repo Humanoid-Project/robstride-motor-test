@@ -8,6 +8,7 @@ import can
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from motor_selection import (
+    BLOCKED_MOTOR_MODELS,
     SELECTOR_HELP,
     BusOpenError,
     SelectionError,
@@ -56,9 +57,13 @@ def motor_for(joint, buses, motors, host_id):
 
 
 def brake(args, buses, motors):
+    braked = {i: m for i, m in motors.items() if m.spec.name.lower() not in BLOCKED_MOTOR_MODELS}
+    skipped = sorted(set(motors) - set(braked))
+    if skipped:
+        print(f"No damping brake for IDs {', '.join(map(str, skipped))} (RS10P gain range not settled); stop frame only.")
     deadline = time.monotonic() + args.brake_time
     while time.monotonic() < deadline:
-        for motor in motors.values():
+        for motor in braked.values():
             try:
                 motor.control(
                     pos=0.0,

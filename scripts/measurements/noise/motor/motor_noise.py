@@ -17,6 +17,7 @@ from common import (
     FeedbackHub, Motor, channel_for_id, active_brake,
     add_placeholder_option, motion_problems,
 )
+from motor_selection import BLOCKED_MOTOR_MODELS
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 FEEDBACK_SOURCE = "type_0x02"
@@ -31,8 +32,8 @@ def parse_args():
     parser = argparse.ArgumentParser(
         description="Capture type 0x02 CAN feedback from stationary motors.")
     parser.add_argument("--motor-id", dest="motor_id", nargs="+",
-                        type=lambda v: int(v, 0), default=sorted(MOTOR_MODEL),
-                        help="One or more motor IDs to capture")
+                        type=lambda v: int(v, 0), default=sorted(i for i, m in MOTOR_MODEL.items() if m not in BLOCKED_MOTOR_MODELS),
+                        help="One or more motor IDs to capture (default: every registered motor except blocked RS10P)")
     parser.add_argument("--duration", type=float, default=DEFAULT_DURATION,
                         help="Capture time per channel in seconds")
     add_placeholder_option(parser)
