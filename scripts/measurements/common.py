@@ -111,10 +111,10 @@ def fault_word_text(value, model):
 
 
 def armature_reference(model):
-    if model in PLACEHOLDER_ARMATURE:
-        return PLACEHOLDER_ARMATURE[model], "simulator"
     if model in SPEC_SHEET_ARMATURE:
         return SPEC_SHEET_ARMATURE[model], "spec sheet"
+    if model in PLACEHOLDER_ARMATURE:
+        return PLACEHOLDER_ARMATURE[model], "simulator"
     return None, None
 
 
