@@ -44,6 +44,9 @@ SELECTOR_HELP = (
 )
 
 
+BLOCKED_MOTOR_MODELS = {"rs10p": "its kp/kd frame range is not settled"}
+
+
 class SelectionError(ValueError):
     pass
 
@@ -87,8 +90,21 @@ def add_placeholder_option(parser):
                              "placeholders; joint-limit checks still use those placeholders")
 
 
+def blocked_model_problem(model, motor_id=None):
+    reason = BLOCKED_MOTOR_MODELS.get(model)
+    if reason is None:
+        return None
+    where = "" if motor_id is None else f"ID {motor_id} "
+    return f"{where}{model.upper()} motors are blocked from motion until {reason}"
+
+
 def motion_problems(motor_ids, allow_placeholder_limits, path=None):
     problems = []
+    for motor_id in motor_ids:
+        joint = MOTOR_BY_ID.get(motor_id)
+        problem = None if joint is None else blocked_model_problem(joint.motor_model, motor_id)
+        if problem:
+            problems.append(problem)
     try:
         required_variant(path)
     except SelectionError as error:

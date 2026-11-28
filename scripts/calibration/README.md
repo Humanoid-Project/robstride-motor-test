@@ -47,7 +47,7 @@ python3 scripts/calibration/motor_id/motor_id.py set --can can4 --current-id 127
 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
-| - | `--ids` | Attached robot | Motors to zero: IDs, groups (`legs`, `head`, `arms`, …) or joint names |
+| - | `--ids` | Attached robot | Motors to zero: IDs, groups (`legs`, `head`, `arms`, …) or joint names; refused without a robot identity file |
 | - | `--pos-range` | `1` | Set the power-on angle range (`0`: `0..2π`, `1`: `-π..π`) |
 | - | `--save` | Off | Persist the zero and angle range to flash |
 

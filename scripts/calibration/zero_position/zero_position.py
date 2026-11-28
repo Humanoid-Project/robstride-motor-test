@@ -13,7 +13,7 @@ from motor_selection import (
     SELECTOR_HELP,
     BusOpenError,
     SelectionError,
-    attached_variant,
+    required_variant,
     open_bus,
     resolve_motors,
     variant_motors,
@@ -129,14 +129,14 @@ def parse_args():
         description="Set the current position of the RoboNex motors as mechanical zero.")
     parser.add_argument("--ids", nargs="+", default=None, metavar="SEL",
                         help=f"Motors to zero: {SELECTOR_HELP}, e.g. 4,10 or head "
-                             "(default: every motor of the attached robot)")
+                             "(default: every motor of the attached robot; a robot identity file is required)")
     parser.add_argument("--pos-range", type=int, choices=[0, 1], default=1,
                         help="Set power-on position wrapping: 0=0..2pi, 1=-pi..pi")
     parser.add_argument("--save", action="store_true",
                         help="Persist the zero position and position range to flash")
     args = parser.parse_args()
     try:
-        args.variant = attached_variant()
+        args.variant = required_variant()
         args.joints = resolve_motors(args.ids, args.variant)
     except SelectionError as error:
         parser.error(str(error))

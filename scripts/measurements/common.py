@@ -9,7 +9,7 @@ import time
 SCRIPTS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
-from motor_selection import PLACEHOLDER_CONSENT_FLAG, add_placeholder_option, motion_problems
+from motor_selection import PLACEHOLDER_CONSENT_FLAG, add_placeholder_option, blocked_model_problem, motion_problems
 from robonex_common.can import FeedbackHub, Motor
 from robonex_common.joints import ALL_MOTORS, MOTOR_BY_ID, MOTOR_LIMITS_BY_ID
 from robonex_common.joints import channel_for_motor_id as channel_for_id
@@ -165,6 +165,9 @@ def resolve_model(parser, args):
     if joint is None:
         if args.model is None:
             parser.error(f"ID {args.motor_id} is not a RoboNex joint; pass --model explicitly")
+        problem = blocked_model_problem(args.model, args.motor_id)
+        if problem:
+            parser.error(problem)
         return args
     if args.model is None:
         args.model = joint.motor_model

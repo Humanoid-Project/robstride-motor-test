@@ -15,7 +15,7 @@ from tkinter import messagebox, ttk
 import can
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from motor_selection import PLACEHOLDER_CONSENT_FLAG, add_placeholder_option, motion_problems
+from motor_selection import PLACEHOLDER_CONSENT_FLAG, add_placeholder_option, blocked_model_problem, motion_problems
 from robonex_common.joints import MOTOR_BY_ID as JOINT_BY_ID, MOTOR_LIMITS_BY_ID as JOINT_LIMITS_BY_ID, channel_for_motor_id
 from robonex_common.limits import placeholder_motor_ids
 from robonex_common.motors import MOTOR_SPECS
@@ -1284,6 +1284,9 @@ class MotorRunApp:
             return f"Motor ID {motor_id} is not registered."
         if channel_for_motor_id(motor_id) != self.channel:
             return f"Motor ID {motor_id} is not on {self.channel}."
+        blocked = blocked_model_problem(joint.motor_model, motor_id)
+        if blocked:
+            return f"{blocked}."
         if not self.allow_placeholder_limits and placeholder_motor_ids([motor_id]):
             return f"Motor ID {motor_id} has placeholder joint limits; restart with {PLACEHOLDER_CONSENT_FLAG}."
         for other in self.panels:
