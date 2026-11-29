@@ -24,8 +24,10 @@ from robonex_common.joints import (
     canonical_variant,
     motors_for_variant,
 )
+from robonex_common.motors import BLOCKED_MOTOR_MODELS, MotorBlockedError
 from robonex_common.limits import (
     PLACEHOLDER_CONSENT_FLAG,
+    require_not_blocked,
     PlaceholderLimitError,
     require_placeholder_consent,
 )
@@ -42,9 +44,6 @@ SELECTOR_HELP = (
     "motor IDs, group names (" + ", ".join(SELECTOR_NAMES) + ") or joint names "
     "such as left_knee_pitch; space- or comma-separated"
 )
-
-
-BLOCKED_MOTOR_MODELS = {"rs10p": "its kp/kd frame range is not settled"}
 
 
 class SelectionError(ValueError):
@@ -95,16 +94,15 @@ def blocked_model_problem(model, motor_id=None):
     if reason is None:
         return None
     where = "" if motor_id is None else f"ID {motor_id} "
-    return f"{where}{model.upper()} motors are blocked from motion until {reason}"
+    return f"{where}{model.upper()} motors are blocked: {reason}"
 
 
 def motion_problems(motor_ids, allow_placeholder_limits, path=None):
     problems = []
-    for motor_id in motor_ids:
-        joint = MOTOR_BY_ID.get(motor_id)
-        problem = None if joint is None else blocked_model_problem(joint.motor_model, motor_id)
-        if problem:
-            problems.append(problem)
+    try:
+        require_not_blocked([motor_id for motor_id in motor_ids if motor_id in MOTOR_BY_ID])
+    except MotorBlockedError as error:
+        problems.append(str(error))
     try:
         required_variant(path)
     except SelectionError as error:

@@ -19,6 +19,9 @@ from motor_selection import (
     variant_summary,
 )
 from robonex_common.buses import bus_map
+from robonex_common.joints import MOTOR_BY_ID
+from robonex_common.limits import require_not_blocked
+from robonex_common.motors import MotorBlockedError
 from robonex_common.protocol import (
     COMM_DEVICE_ID,
     COMM_PARAMETER_READ,
@@ -309,6 +312,11 @@ def run_set(args):
     if args.current_id == args.new_id:
         print(f"No change: ID is already {args.current_id}")
         return 0
+    try:
+        require_not_blocked([motor_id for motor_id in (args.current_id, args.new_id) if motor_id in MOTOR_BY_ID])
+    except MotorBlockedError as error:
+        print(f"ERROR: {error}; no ID change sent")
+        return 1
     buses = {}
     try:
         for channel in selected_channels(args, expected_ids_by_channel()):

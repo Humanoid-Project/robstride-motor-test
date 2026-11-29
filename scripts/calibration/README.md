@@ -23,7 +23,7 @@ calibration/
 | `find` | `--motor-id` | `0~127` | Find a motor ID |
 | - | `--can` | Attached robot | Select the CAN channel to search |
 | `set` | `--current-id` | `Required` | Select the ID to change |
-| - | `--new-id` | `Required` | Set the new ID (`1~127`) |
+| - | `--new-id` | `Required` | Set the new ID (`1~127`); refused when either ID is a blocked RS10P (`17`, `22`) |
 | - | `--can` | Attached robot | Select the CAN channel of the motor |
 
 ```bash
