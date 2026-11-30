@@ -33,6 +33,9 @@ measurements/
 ├── thermal/
 │   ├── thermal_hold.py
 │   └── analyze_thermal.py
+├── rs10p_decode/
+│   ├── rs10p_decode.py
+│   └── analyze_rs10p_decode.py
 ├── joint/
 │   ├── read_joint_values.py
 │   └── scan_joint_limits.py
@@ -483,6 +486,46 @@ python3 scripts/measurements/thermal/thermal_hold.py --motor-id 21 --kp 40 --kd 
 ```bash
 # Example
 python3 scripts/measurements/thermal/analyze_thermal.py "scripts/measurements/thermal/data/*.csv"
+```
+
+<br>
+
+## rs10p_decode
+
+`rs10p_decode.py` runs one loose RS10P on the bench (IDs `17`, `22` only, flange within ±0.2 rad of zero) with fixed gains encoded in the 0-500 / 0-5 range: baseline kp 0, hold kp 0.05 / kd 0.01, then target steps +0.1, 0, −0.1, 0 rad at kp 0.5 / kd 0.02 (about 8 s), logging type `0x02` feedback and iqf (0x701A) to `rs10p_decode/data/id<N>_rs10p_<timestamp>.csv`. It stops on |torque| > 1 N·m, |speed| > 3 rad/s, travel > 0.4 rad, 45 °C, any fault flag, mode change, 0.1 s without feedback, 15 s, Ctrl-C or SIGTERM/SIGHUP, with a 200 ms CAN watchdog. It refuses a nonzero 0x3022 fault word and logs the 0x7019 position next to the type `0x02` position at the start and the end (compared only). `analyze_rs10p_decode.py` names the decode range from the effective kp: about 1x is `500/5`, about 10x is `5000/100`, accepted only when the whole 99 % block-bootstrap interval of |kp_eff / kp_cmd| lies in the band; it prints a separate `KD:` line and flags a 0x7019 / type `0x02` position-scale mismatch.
+
+### `rs10p_decode.py`
+
+| Command | Option | Default | Description |
+| --- | --- | --- | --- |
+| - | `--motor-id` | `Required` | `17` or `22` |
+| - | `--model` | `Required` | Must be `rs10p` |
+| - | `--override-rs10p-block-for-decode-test` | Off | Required; lifts the RS10P block for this test only |
+| - | `--channel` | Bus map | CAN channel of the bench adapter |
+| - | `--ambient-c` | `-` | Room temperature in °C; warns when the motor differs by more than 3 °C |
+
+```bash
+# Example
+python3 scripts/measurements/rs10p_decode/rs10p_decode.py --motor-id 22 --model rs10p \
+  --override-rs10p-block-for-decode-test --ambient-c 24
+
+# Bench adapter on can0
+python3 scripts/measurements/rs10p_decode/rs10p_decode.py --motor-id 22 --model rs10p \
+  --override-rs10p-block-for-decode-test --channel can0
+```
+
+<br>
+
+### `analyze_rs10p_decode.py`
+
+| Command | Option | Default | Description |
+| --- | --- | --- | --- |
+| - | `csv` | `Required` | Log written by `rs10p_decode.py` |
+| - | `--kt` | `3.73` | Torque constant in N·m/Arms at the output |
+
+```bash
+# Example
+python3 scripts/measurements/rs10p_decode/analyze_rs10p_decode.py scripts/measurements/rs10p_decode/data/id22_rs10p_<timestamp>.csv
 ```
 
 <br>

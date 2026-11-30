@@ -194,7 +194,8 @@ def shutdown_motor(motor, bus, steps=()):
     except KeyboardInterrupt:
         pass
     finally:
-        previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        previous = {signum: signal.signal(signum, signal.SIG_IGN)
+                    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
         try:
             if motor is not None:
                 try:
@@ -204,7 +205,9 @@ def shutdown_motor(motor, bus, steps=()):
                 disarm_can_watchdog(motor)
             bus.shutdown()
         finally:
-            signal.signal(signal.SIGINT, previous)
+            for signum, handler in previous.items():
+                if handler is not None:
+                    signal.signal(signum, handler)
 
 
 def finite_float(text):
