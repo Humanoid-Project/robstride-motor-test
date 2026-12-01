@@ -27,7 +27,7 @@ from robonex_sdk_py.robstride.protocol import (
     MECHANICAL_POSITION_INDEX,
     RUN_MODE_INDEX,
     RUN_MODE_OPERATION,
-    decode_fault_bits,
+    decode_fault_status_bits,
 )
 
 SPECS = MOTOR_SPECS
@@ -107,7 +107,7 @@ def install_stop_signals():
 def fault_word_text(value, model):
     if value is None:
         return "unread (no reply, or the read failed)"
-    bits = decode_fault_bits(value, model)
+    bits = decode_fault_status_bits(value, model)
     return f"0x{value:08X}" + (f" ({', '.join(bits)})" if bits else " (OK)")
 
 
