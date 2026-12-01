@@ -178,6 +178,7 @@ def resolve_model(parser, args):
 
 
 def shutdown_motor(motor, bus, steps=()):
+    stop_error = None
     try:
         if motor is not None:
             for step in steps:
@@ -199,13 +200,21 @@ def shutdown_motor(motor, bus, steps=()):
                 try:
                     motor.stop()
                 except Exception as error:
+                    stop_error = error
                     print(f"Stop frame failed: {error}")
-                disarm_can_watchdog(motor)
-            bus.shutdown()
+                if stop_error is None:
+                    disarm_can_watchdog(motor)
+                elif getattr(getattr(motor, "motor", motor), "can_watchdog_armed", False):
+                    print("CAN watchdog left armed so the motor stops by itself once commands cease.")
+            try:
+                bus.shutdown()
+            except Exception as error:
+                print(f"Bus shutdown failed: {error}")
         finally:
             for signum, handler in previous.items():
                 if handler is not None:
                     signal.signal(signum, handler)
+    return stop_error
 
 
 def finite_float(text):

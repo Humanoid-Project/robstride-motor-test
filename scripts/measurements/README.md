@@ -6,6 +6,7 @@
 measurements/
 ├── README.md
 ├── common.py
+├── motion_guard.py
 ├── armature/
 │   ├── armature.py
 │   └── analyze_armature.py
@@ -28,6 +29,9 @@ measurements/
 │   ├── analyze_latency.py
 │   ├── bus_timing.py
 │   └── analyze_bus_timing.py
+├── sysid/
+│   ├── joint_probe.py
+│   └── analyze_probe.py
 ├── torque/
 │   └── torque.py
 ├── thermal/
@@ -408,6 +412,54 @@ Offline regression checks (no CAN interfaces opened):
 
 ```bash
 python3 -m unittest discover -s tests -v
+```
+
+<br>
+
+## sysid
+
+`joint_probe.py` drives one motor of a hung robot through a step, triangle or chirp around its position at enable, with the `bench_config.py` gains, and logs type `0x02` feedback for `analyze_probe.py`.
+
+### `joint_probe.py`
+
+| Command | Option | Default | Description |
+| --- | --- | --- | --- |
+| - | `--motor-id` | `Required` | Select the motor |
+| - | `--profile` | `Required` | `step`, `triangle` or `chirp` |
+| - | `--amplitude` | `0.05` | Set the amplitude in rad, at most 0.15 |
+| - | `--duration` | `20.0` | Set the run length in s, at most 120 |
+| - | `--hold` | `1.0` | Step: seconds per level, at least 0.2 |
+| - | `--period` | `10.0` | Triangle: seconds per cycle |
+| - | `--f0` | `0.2` | Chirp: start frequency in Hz |
+| - | `--f1` | `5.0` | Chirp: end frequency in Hz, above `--f0` |
+| - | `--rate` | `200.0` | Set the command and log rate in Hz, 50 to 250 |
+| - | `--gain-scale` | `1.0` | Scale the `bench_config.py` kp and kd, at most 1.0 |
+| - | `--output` | `sysid/data/...csv` | CSV path; never overwritten |
+| - | `--allow-foreign-readers` | Off | Warn instead of refusing when the channel already carries traffic |
+| - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `0` turns it off |
+
+```bash
+# Example
+python3 scripts/measurements/sysid/joint_probe.py --motor-id 4 --profile step --amplitude 0.05
+
+# Chirp at half gains
+python3 scripts/measurements/sysid/joint_probe.py --motor-id 4 --profile chirp --amplitude 0.05 \
+  --f0 0.2 --f1 5 --duration 60 --gain-scale 0.5
+```
+
+<br>
+
+### `analyze_probe.py`
+
+| Command | Option | Default | Description |
+| --- | --- | --- | --- |
+| - | `csv` | `Required` | One or more logs written by `joint_probe.py`, each with its `_meta.json` |
+| - | `--threshold-deg` | `0.2` | Step: motion onset threshold in degrees |
+| - | `--output` | `-` | Also write the results as JSON |
+
+```bash
+# Example
+python3 scripts/measurements/sysid/analyze_probe.py scripts/measurements/sysid/data/id4_rs03_step_<timestamp>.csv
 ```
 
 <br>
