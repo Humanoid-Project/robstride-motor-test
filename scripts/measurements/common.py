@@ -10,7 +10,7 @@ SCRIPTS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 import motor_selection
-from bench_config import ARMATURE
+from robonex_sdk_py import ARMATURE
 from robonex_sdk_py.robstride.motor import FeedbackHub, Motor
 from robonex_sdk_py.robot.joints import ALL_MOTORS, MOTOR_BY_ID, MOTOR_LIMITS_BY_ID
 from robonex_sdk_py.robot.joints import channel_for_motor_id as channel_for_id
@@ -38,7 +38,7 @@ MECH_POS_INDEX = MECHANICAL_POSITION_INDEX
 FAULT_STA_INDEX = FAULT_STATUS_INDEX
 PLACEHOLDER_ARMATURE = dict(ARMATURE)
 PLACEHOLDER_DAMPING = {"rs02": 0.2, "rs03": 0.2}
-SPEC_SHEET_ARMATURE = {"rs00": 0.001, "rs05": 0.0007, "rs10p": 0.00625}
+SPEC_SHEET_ARMATURE = {model: ARMATURE[model] for model in ("rs00", "rs05", "rs10p")}
 CAN_TIMEOUT_INDEX = 0x7028
 CAN_TIMEOUT_COUNTS_PER_MS = 20
 DEFAULT_CAN_TIMEOUT_MS = 1000
