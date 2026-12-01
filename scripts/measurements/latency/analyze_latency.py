@@ -6,6 +6,8 @@ import math
 import statistics
 import sys
 
+from robonex_sdk_py import ARMATURE
+
 NOISE_SIGMAS = 5.0
 NOISE_PEAK_MARGIN = 1.2
 MIN_STEP_FRACTION = 0.1
@@ -20,8 +22,8 @@ FIT_GRID = 60
 FIT_J_MIN = 1e-4
 FIT_J_MAX = 0.3
 FIT_REFINE = 30
-J_CANDIDATES = {"rs02": (0.0042, 0.0173), "rs03": (0.02, 0.064),
-                "rs00": (0.001,), "rs05": (0.0007,), "rs10p": (0.00625,)}
+EXTRA_J_CANDIDATES = {"rs02": (0.0173,), "rs03": (0.064,)}
+J_CANDIDATES = {model: (inertia,) + EXTRA_J_CANDIDATES.get(model, ()) for model, inertia in ARMATURE.items()}
 NUMERIC = ("gap_s", "t_send_mono", "t_send_wall", "tx_ts", "tx_hw_ts", "t_rx_mono", "rx_ts", "rx_hw_ts",
            "cmd_pos", "cmd_torque", "pos_rad", "vel_rad_s", "torque_nm", "temp_c")
 
@@ -584,8 +586,9 @@ def main(argv=None):
     p.add_argument("--stiction", type=float, default=0.0, help="Position mode fit: breakaway torque in N*m")
     p.add_argument("--fit-ms", type=float, default=150.0, help="Position mode fit: window after the step frame")
     p.add_argument("--j-candidates", type=float, nargs="+", default=None,
-                   help="Position mode fit: inertias to score (default RS02 0.0042 0.0173, RS03 0.02 0.064; "
-                        "spec-sheet rotor inertia RS00 0.001, RS05 0.0007, RS10P 0.00625)")
+                   help="Position mode fit: inertias to score (default per model: SDK ARMATURE plus extras; "
+                        + ", ".join(f"{m.upper()} {' '.join(str(j) for j in c)}"
+                                    for m, c in J_CANDIDATES.items()) + ")")
     p.add_argument("--no-free-j", action="store_true", help="Position mode fit: score only the candidates")
     args = p.parse_args(argv)
     for name in ("coulomb", "stiction", "fit_ms"):
