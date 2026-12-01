@@ -6,7 +6,7 @@ The frames encode kp/kd with the 500 / 5 range at fixed low gains. With the flan
 current (iqf, 0x701A) are logged to CSV at 100 Hz. analyze_rs10p_decode.py fits the effective kp from the reported
 torque and from iq * Kt: about 1x the command means 500 / 5, about 10x means 5000 / 100. The run stops on torque,
 speed, travel, temperature, fault, mode, feedback timeout, total time, Ctrl-C or SIGTERM/SIGHUP. Only IDs 17 and 22
-are accepted, only with the one-shot override flag below, on a loose motor with nothing attached.
+are accepted, on a loose motor with nothing attached.
 """
 
 import argparse
@@ -26,13 +26,11 @@ from common import (
     MECH_POS_INDEX, CAN_TIMEOUT_INDEX, CAN_TIMEOUT_COUNTS_PER_MS,
     channel_for_id, fault_word_text, finite_float, disarm_can_watchdog, install_stop_signals,
 )
-from motor_selection import SelectionError, required_variant
-from robonex_common.protocol import (
+from robonex_sdk_py.robstride.protocol import (
     COMM_ENABLE, COMM_FEEDBACK, COMM_OPERATION, COMM_PARAMETER_READ, COMM_PARAMETER_WRITE, COMM_STOP,
     build_arbitration_id, float_to_uint, parse_arbitration_id, uint_to_float,
 )
 
-OVERRIDE_FLAG = "--override-rs10p-block-for-decode-test"
 MODEL = "rs10p"
 ALLOWED_IDS = (17, 22)
 ENCODE_KP_MAX = 500.0
@@ -185,26 +183,18 @@ def parse_args(argv=None):
     p.add_argument("--channel", default=None, help="CAN channel of the bench adapter (default: the bus map's)")
     p.add_argument("--ambient-c", type=finite_float, default=None,
                    help=f"Room temperature in deg C; warns when the motor differs by more than {AMBIENT_WARN_C:g}")
-    p.add_argument(OVERRIDE_FLAG, dest="override", action="store_true",
-                   help="Required: lift the RS10P block for this one decode test only")
     p.set_defaults(interface=DEFAULT_INTERFACE, host_id=HOST_ID)
     return p.parse_args(argv)
 
 
 def argument_problems(args):
     problems = []
-    if not args.override:
-        problems.append(f"RS10P motors are blocked; this test runs only with {OVERRIDE_FLAG}")
     if args.motor_id not in ALLOWED_IDS:
         problems.append(f"--motor-id {args.motor_id} is not an RS10P (only {', '.join(map(str, ALLOWED_IDS))})")
     elif MOTOR_MODEL.get(args.motor_id) != MODEL:
         problems.append(f"ID {args.motor_id} is registered as {MOTOR_MODEL.get(args.motor_id)}, not {MODEL}")
     if args.model != MODEL:
         problems.append(f"--model {args.model} is not {MODEL}")
-    try:
-        required_variant()
-    except SelectionError as error:
-        problems.append(str(error))
     return problems
 
 

@@ -20,15 +20,14 @@ motor_control/
 | --- | --- | --- | --- |
 | - | `--ids` | `legs` | Motors to move: IDs, groups or joint names; leg motors go to the policy default pose, head and arm motors to 0 rad |
 | - | `--target-deg` | - | Per-motor target override in degrees, `ID=DEG`, inside that joint's limits |
-| - | `--allow-placeholder-limits` | Off | Allow head and arm motors (`16`–`27`), whose joint limits are PLACEHOLDERs; limit checks still use them; RS10P (`17`, `22`) stays refused |
 | - | `--can-timeout-ms` | `1000` | Motor CAN watchdog (0x7028, not saved); `0` disables, at most `5000` |
 
 ```bash
 # Example
 python3 scripts/motor_control/set_motor_pose.py
 python3 scripts/motor_control/set_motor_pose.py --ids left_leg
-python3 scripts/motor_control/set_motor_pose.py --ids head --allow-placeholder-limits
-python3 scripts/motor_control/set_motor_pose.py --ids 26 --target-deg 26=-1.18 --allow-placeholder-limits
+python3 scripts/motor_control/set_motor_pose.py --ids head
+python3 scripts/motor_control/set_motor_pose.py --ids 26 --target-deg 26=-1.18
 ```
 
 <br>
@@ -40,7 +39,6 @@ Same as `set_motor_pose.py`, but every selected motor goes to 0 rad and holds th
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
 | - | `--ids` | `legs` | Motors to move to 0 rad: IDs, groups or joint names |
-| - | `--allow-placeholder-limits` | Off | Allow head and arm motors (`16`–`27`), whose joint limits are PLACEHOLDERs; limit checks still use them; RS10P (`17`, `22`) stays refused |
 | - | `--can-timeout-ms` | `1000` | Motor CAN watchdog (0x7028, not saved); `0` disables, at most `5000` |
 
 ```bash
@@ -56,7 +54,6 @@ python3 scripts/motor_control/set_motor_zero_pose.py --ids left_leg
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
 | - | `--motor-id` | `5` | Select one motor or two motors on the same CAN channel (any registered ID `1`–`12`, `16`–`27`) |
-| - | `--allow-placeholder-limits` | Off | Allow head and arm motors (`16`–`27`), whose joint limits are PLACEHOLDERs; limit checks still use them; RS10P (`17`, `22`) stays refused |; also for an ID typed into the panel
 
 ```bash
 # Example

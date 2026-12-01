@@ -45,9 +45,7 @@ measurements/
     │   ├── analyze_can_noise.py
     │   └── analyze_can_rate.py
     └── imu/
-        ├── CMakeLists.txt
         ├── imu_noise.py
-        ├── n100_binding.cpp
         └── analyze_imu_noise.py
 ```
 
@@ -66,7 +64,6 @@ Armature is the rotational inertia that resists angular acceleration, measured i
 | - | `--torques` | `Required` | Set test torques in N·m |
 | - | `--repeats` | `1` | Set repeats per torque |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
-| - | `--allow-placeholder-limits` | Off | Allow head and arm motors (`16`–`27`), whose joint limits are PLACEHOLDERs; limit checks still use them; RS10P (`17`, `22`) stays refused |
 | - | `--max-vel` | `5.0` | Stop a run at this output speed in rad/s, at most 10 |
 | - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `0` turns it off |
 
@@ -90,11 +87,11 @@ python3 scripts/measurements/armature/analyze_armature.py "scripts/measurements/
 
 ### `shutdown.py`
 
-Applies velocity damping (not to RS10P, which gets the stop frame only), disables the selected motors, and verifies their operating mode before power-off. Prints a per-channel table with one status per motor (`stopped`, `active`, `unconfirmed`, `send_failed`, `channel_unavailable`, `interrupted`); exits `1` unless every selected motor is `stopped`. Ctrl-C still sends a stop to every remaining motor on an open bus.
+Applies velocity damping, disables the selected motors, and verifies their operating mode before power-off. Prints a per-channel table with one status per motor (`stopped`, `active`, `unconfirmed`, `send_failed`, `channel_unavailable`, `interrupted`); exits `1` unless every selected motor is `stopped`. Ctrl-C still sends a stop to every remaining motor on an open bus.
 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
-| - | `--ids` | Attached robot | Select motors to disable: IDs, groups (`legs`, `head`, `arms`, …) or joint names |
+| - | `--ids` | All motors | Select motors to disable: IDs, groups (`legs`, `head`, `arms`, …) or joint names |
 | - | `--brake-time` | `0.3` | Set braking time in seconds |
 | - | `--kd` | `3.0` | Set braking damping gain |
 
@@ -119,7 +116,6 @@ Damping is the velocity-proportional resisting torque, measured in N·m/(rad/s).
 | - | `--speeds` | `Required` | Set test speeds in rad/s |
 | - | `--repeats` | `1` | Set repeats per speed |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
-| - | `--allow-placeholder-limits` | Off | Allow head and arm motors (`16`–`27`), whose joint limits are PLACEHOLDERs; limit checks still use them; RS10P (`17`, `22`) stays refused |
 | - | `--max-turns` | `0.5` | Stop a run after this many output turns from its start, at most 1.5 |
 | - | `--hold-time` | `1.5` | Recording time at constant speed in s, at most 5 |
 | - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `0` turns it off |
@@ -157,7 +153,6 @@ Friction is the breakaway torque required to start a stationary joint moving, me
 | - | `--repeats` | `1` | Set repeats per direction |
 | - | `--max-torque` | `1.0` | Torque search upper bound in N·m; the time limit grows with it |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
-| - | `--allow-placeholder-limits` | Off | Allow head and arm motors (`16`–`27`), whose joint limits are PLACEHOLDERs; limit checks still use them; RS10P (`17`, `22`) stays refused |
 | - | `--pose` | `current` | Start pose before each search: `current`, `zero`, or `stand` (policy default pose); refused outside the joint limits or the 12° foot-roll clip |
 | - | `--hold-ids` | - | Motor IDs on the same channel held at the start pose with their deploy gains during the search |
 | - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `0` turns it off |
@@ -199,7 +194,6 @@ kp is the position gain the joint actually honours, as a fraction of the value c
 | - | `--offsets-deg` | `-6 -4 -2 2 4 6` | Set step offsets from the reference, in degrees |
 | - | `--repeats` | `2` | Set repeats per offset |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
-| - | `--allow-placeholder-limits` | Off | Allow head and arm motors (`16`–`27`), whose joint limits are PLACEHOLDERs; limit checks still use them; RS10P (`17`, `22`) stays refused |
 | - | `--ramp-rate` | `0.15` | Set the commanded position slew between offsets, rad/s |
 | - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `0` turns it off |
 
@@ -235,7 +229,6 @@ velocity target is stepped, so the joint shifts by kd * vel_target / kp without 
 | - | `--vel-targets` | `-1.0 -0.5 0.5 1.0` | Set velocity targets in rad/s |
 | - | `--repeats` | `2` | Set repeats per target |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
-| - | `--allow-placeholder-limits` | Off | Allow head and arm motors (`16`–`27`), whose joint limits are PLACEHOLDERs; limit checks still use them; RS10P (`17`, `22`) stays refused |
 | - | `--ramp-time` | `0.5` | Set seconds to ramp the velocity target in; near `0.02` measures latency |
 | - | `--sample-all` | Off | Record the whole hold instead of the settled window |
 | - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `0` turns it off |
@@ -283,7 +276,6 @@ Latency is the time from a command frame leaving the CAN adapter to the motor's 
 | - | `--phase-span-ms` | `0.6` | Spread the gaps evenly over this many milliseconds |
 | - | `--hw-timestamps` | Off | Also record the adapter's own timestamps (needs gs_usb hardware timestamp support) |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
-| - | `--allow-placeholder-limits` | Off | Allow head and arm motors (`16`–`27`), whose joint limits are PLACEHOLDERs; limit checks still use them; RS10P (`17`, `22`) stays refused |
 | - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `0` turns it off |
 
 ```bash
@@ -355,7 +347,6 @@ python3 scripts/measurements/latency/analyze_latency.py scripts/measurements/lat
 | - | `--kd` | - | Velocity gain; `hold` only, required there |
 | - | `--hw-timestamps` | Off | Also record the adapter's own timestamps (needs gs_usb hardware timestamp support) |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks; `hold` only |
-| - | `--allow-placeholder-limits` | Off | Allow head and arm motors (`16`–`27`), whose joint limits are PLACEHOLDERs; limit checks still use them; `hold` only |
 | - | `--out` | `data/bus_timing_<channel>_<mode>_<time>.csv` | CSV path; an existing file is never overwritten |
 | - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `hold` only, `0` turns it off |
 
@@ -423,7 +414,7 @@ python3 -m unittest discover -s tests -v
 
 ## torque
 
-`torque.py` passively displays type `0x02` torque feedback from the selected motors of the attached robot. It sends no CAN frames, so a motor controller such as `mujoco_to_real.py` must run separately. The displayed value is the motor controller's internal torque estimate, not an independent load-cell measurement.
+`torque.py` passively displays type `0x02` torque feedback from the selected motors of the robot. It sends no CAN frames, so a motor controller such as `mujoco_to_real.py` must run separately. The displayed value is the motor controller's internal torque estimate, not an independent load-cell measurement.
 
 ### `torque.py`
 
@@ -431,7 +422,7 @@ python3 -m unittest discover -s tests -v
 | --- | --- | --- | --- |
 | - | `--refresh` | `10` | Set the terminal refresh rate in Hz |
 | - | `--stale-after` | `0.3` | Set the stale-feedback threshold in seconds |
-| - | `--ids` | Attached robot | Select motors to monitor: IDs, groups (`legs`, `head`, `arms`, …) or joint names; only their CAN channels are opened |
+| - | `--ids` | All motors | Select motors to monitor: IDs, groups (`legs`, `head`, `arms`, …) or joint names; only their CAN channels are opened |
 
 ```bash
 # Example
@@ -466,17 +457,16 @@ python3 scripts/measurements/torque/torque.py --ids 25
 | - | `--max-error-deg` | `10.0` | Stop when the tracking error exceeds this many degrees, at most 25 |
 | - | `--max-vel` | `1.0` | Stop above this speed in rad/s |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
-| - | `--allow-placeholder-limits` | Off | Allow head and arm motors (`16`–`27`), whose joint limits are PLACEHOLDERs; limit checks still use them; RS10P (`17`, `22`) stays refused |
 | - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `0` turns it off |
 
 ```bash
 # Example
 python3 scripts/measurements/thermal/thermal_hold.py --motor-id 21 --kp 40 --kd 2 --ambient-c 24 \
-  --ignore-joint-limit --allow-placeholder-limits --plateau-stop
+  --ignore-joint-limit --plateau-stop
 
 # Second run at a higher load
 python3 scripts/measurements/thermal/thermal_hold.py --motor-id 21 --kp 40 --kd 2 --tau-ff 1.5 --ambient-c 24 \
-  --ignore-joint-limit --allow-placeholder-limits --max-minutes 30
+  --ignore-joint-limit --max-minutes 30
 ```
 
 <br>
@@ -500,18 +490,15 @@ python3 scripts/measurements/thermal/analyze_thermal.py "scripts/measurements/th
 | --- | --- | --- | --- |
 | - | `--motor-id` | `Required` | `17` or `22` |
 | - | `--model` | `Required` | Must be `rs10p` |
-| - | `--override-rs10p-block-for-decode-test` | Off | Required; lifts the RS10P block for this test only |
 | - | `--channel` | Bus map | CAN channel of the bench adapter |
 | - | `--ambient-c` | `-` | Room temperature in °C; warns when the motor differs by more than 3 °C |
 
 ```bash
 # Example
-python3 scripts/measurements/rs10p_decode/rs10p_decode.py --motor-id 22 --model rs10p \
-  --override-rs10p-block-for-decode-test --ambient-c 24
+python3 scripts/measurements/rs10p_decode/rs10p_decode.py --motor-id 22 --model rs10p --ambient-c 24
 
 # Bench adapter on can0
-python3 scripts/measurements/rs10p_decode/rs10p_decode.py --motor-id 22 --model rs10p \
-  --override-rs10p-block-for-decode-test --channel can0
+python3 scripts/measurements/rs10p_decode/rs10p_decode.py --motor-id 22 --model rs10p --channel can0
 ```
 
 <br>
@@ -538,7 +525,7 @@ Reads the type `0x11` mechanical position of each motor, grouped by CAN channel;
 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
-| - | `--ids` | Attached robot | Select motors: IDs, groups (`left_leg`, `right_leg`, `left_arm`, `right_arm`, `head`, `legs`, `arms`, `all`) or joint names |
+| - | `--ids` | All motors | Select motors: IDs, groups (`left_leg`, `right_leg`, `left_arm`, `right_arm`, `head`, `legs`, `arms`, `all`) or joint names |
 | - | `--can` | All | Read only the selected motors on this CAN channel |
 | - | `--watch` | Off | Continuously refresh joint values |
 | - | `--hz` | `10` | Set the `--watch` screen refresh rate |
@@ -577,7 +564,6 @@ Measures one leg at a time: the six motors of `--leg` are released together whil
 | - | `--leg` | - | Leg to measure (`left` or `right`); the other leg is held at 0 |
 | - | `--passive` | Off | Read-only scan, no motor enabled |
 | - | `--motor-id`, `--motor-ids` | All motors | Motors to read with `--passive` |
-| - | `--allow-placeholder-limits` | Off | Accepted for every motion tool; `--leg` holds leg motors only, which never need it |
 | - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for this run (`0` disables, max `5000`) |
 
 ```bash
@@ -603,9 +589,8 @@ Enables stationary motors with velocity damping and records type `0x02` position
 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
-| - | `--motor-id` | All motors except RS10P | Select one or more motors to capture |
+| - | `--motor-id` | All motors | Select one or more motors to capture |
 | - | `--duration` | `60` | Set simultaneous capture time per active CAN channel |
-| - | `--allow-placeholder-limits` | Off | Allow head and arm motors (`16`–`27`), whose joint limits are PLACEHOLDERs; limit checks still use them; RS10P (`17`, `22`) stays refused; needed for the default set |
 
 ```bash
 # Example
@@ -638,15 +623,22 @@ python3 scripts/measurements/noise/motor/analyze_can_rate.py "scripts/measuremen
 
 ## noise/imu
 
-### Python Binding
+### `n100_config`
+
+Reads or changes the N100 output rates; part of `robonex-sdk-python`, which also provides the `n100` module `imu_noise.py` imports.
+
+| Command | Option | Default | Description |
+| --- | --- | --- | --- |
+| - | `--port` | `/dev/ttyUSB0` | Select the IMU serial port |
+| - | `--baud` | `921600` | Serial baud rate (`115200`, `230400`, `460800`, `921600`) |
+| - | `--rate` | - | Set a message rate, `MSG HZ` with MSG in hex (`40` IMU up to 400 Hz, `41` AHRS up to 200 Hz); repeatable |
+| - | `--save` | Off | Save the current settings to flash after a check |
+| - | `--verify` | `0` | Count 0x40/0x41 frame rates passively for this many seconds |
 
 ```bash
 # Example
-cmake -S scripts/measurements/noise/imu \
-  -B scripts/measurements/noise/imu/build \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DPython3_EXECUTABLE="$(pwd)/.venv/bin/python"
-cmake --build scripts/measurements/noise/imu/build -j
+python3 -m robonex_sdk_py.sensors.n100_config --verify 5
+python3 -m robonex_sdk_py.sensors.n100_config --rate 40 400 --rate 41 200 --save
 ```
 
 <br>

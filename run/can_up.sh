@@ -55,18 +55,18 @@ from pathlib import Path
 
 include_all = sys.argv[1] == "1"
 buses = None
-source = "built-in copy in can_up.sh (robonex-common not importable)"
+source = "built-in copy in can_up.sh (robonex-sdk-python not importable)"
 try:
-    spec = importlib.util.find_spec("robonex_common")
+    spec = importlib.util.find_spec("robonex_sdk_py")
 except (ImportError, ValueError):
     spec = None
 for folder in (spec.submodule_search_locations or []) if spec else []:
-    candidate = Path(folder) / "buses.py"
+    candidate = Path(folder) / "robot" / "buses.py"
     if candidate.is_file():
-        module_spec = importlib.util.spec_from_file_location("robonex_common_buses", candidate)
+        module_spec = importlib.util.spec_from_file_location("robonex_sdk_py_buses", candidate)
         buses = importlib.util.module_from_spec(module_spec)
         module_spec.loader.exec_module(buses)
-        source = f"robonex-common {candidate}"
+        source = f"robonex-sdk-python {candidate}"
         break
 
 if buses is not None:

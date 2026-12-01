@@ -1,4 +1,3 @@
-robonex-common[can] @ git+https://github.com/Humanoid-Project/robonex-common.git@v2.8.0
+robonex-sdk-python[can] @ git+https://github.com/Humanoid-Project/robonex_sdk_python.git@v3.1.0
 python-can>=4.3,<5
 numpy>=1.24
-pybind11>=2.11

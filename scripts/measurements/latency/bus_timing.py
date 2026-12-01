@@ -21,13 +21,12 @@ from common import (
     DEFAULT_LIMIT_MARGIN_RAD, joint_limit_for, exceeds_stop_limit, stop_limit_for,
     add_can_timeout_option, can_timeout_problem, arm_can_watchdog, disarm_can_watchdog,
     install_stop_signals, report_invalid_args,
-    add_placeholder_option, motion_problems,
 )
-from motor_selection import SELECTOR_HELP, SelectionError, attached_variant, format_ids, resolve_motors
+from motor_selection import SELECTOR_HELP, SelectionError, format_ids, resolve_motors
 from latency import StampedBus, hw_seconds, stamp
 from analyze_bus_timing import frame_bits
-from robonex_common.can import FeedbackHub, drain
-from robonex_common.protocol import COMM_FEEDBACK, COMM_OPERATION, float_to_uint, parse_arbitration_id
+from robonex_sdk_py.robstride.motor import FeedbackHub, drain
+from robonex_sdk_py.robstride.protocol import COMM_FEEDBACK, COMM_OPERATION, float_to_uint, parse_arbitration_id
 
 MODE_RESET = 0
 MODE_RUNNING = 2
@@ -141,7 +140,7 @@ def open_bus(args):
 
 
 def select_motors(tokens):
-    joints = resolve_motors(tokens, attached_variant())
+    joints = resolve_motors(tokens)
     channels = sorted({joint.channel for joint in joints})
     if len(channels) != 1:
         raise SelectionError(f"the selected motors use {len(channels)} channels ({', '.join(channels)}); "
@@ -168,7 +167,6 @@ def parse_args(argv=None):
     p.add_argument("--hw-timestamps", action="store_true",
                    help="Also record the adapter's own timestamps (SO_TIMESTAMPING)")
     p.add_argument("--ignore-joint-limit", action="store_true")
-    add_placeholder_option(p)
     p.add_argument("--out", default=None, help="CSV path (default: data/bus_timing_<channel>_<mode>_<time>.csv)")
     add_can_timeout_option(p)
     p.set_defaults(interface=DEFAULT_INTERFACE, host_id=HOST_ID, limit_margin=DEFAULT_LIMIT_MARGIN_RAD)
@@ -202,10 +200,7 @@ def argument_problems(args):
                 problems.append(f"--{name} is for --mode hold; passive frames carry kp 0 and kd 0")
         if args.ignore_joint_limit:
             problems.append("--ignore-joint-limit is for --mode hold")
-        if args.allow_placeholder_limits:
-            problems.append("--allow-placeholder-limits is for --mode hold")
         return problems
-    problems.extend(motion_problems([joint.motor_id for joint in args.joints], args.allow_placeholder_limits))
     for name in ("kp", "kd"):
         value = getattr(args, name)
         if value is None:

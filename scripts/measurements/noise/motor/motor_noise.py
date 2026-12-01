@@ -15,9 +15,7 @@ from common import (
     DEFAULT_INTERFACE, HOST_ID, SPECS, MOTOR_MODEL,
     RUN_MODE_INDEX, RUN_MODE_OPERATION,
     FeedbackHub, Motor, channel_for_id, active_brake,
-    add_placeholder_option, motion_problems,
 )
-from motor_selection import BLOCKED_MOTOR_MODELS
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 FEEDBACK_SOURCE = "type_0x02"
@@ -32,11 +30,10 @@ def parse_args():
     parser = argparse.ArgumentParser(
         description="Capture type 0x02 CAN feedback from stationary motors.")
     parser.add_argument("--motor-id", dest="motor_id", nargs="+",
-                        type=lambda v: int(v, 0), default=sorted(i for i, m in MOTOR_MODEL.items() if m not in BLOCKED_MOTOR_MODELS),
-                        help="One or more motor IDs to capture (default: every registered motor except blocked RS10P)")
+                        type=lambda v: int(v, 0), default=sorted(MOTOR_MODEL),
+                        help="One or more motor IDs to capture (default: every registered motor)")
     parser.add_argument("--duration", type=float, default=DEFAULT_DURATION,
                         help="Capture time per channel in seconds")
-    add_placeholder_option(parser)
     parser.set_defaults(
         interface=DEFAULT_INTERFACE, host_id=HOST_ID, kd=DEFAULT_KD,
         feedback_timeout=DEFAULT_FEEDBACK_TIMEOUT,
@@ -204,7 +201,6 @@ def main():
         print(f"ERROR: Unsupported motor IDs: {unknown}")
         return 1
     problems = validate_args(args, motor_ids)
-    problems += motion_problems(motor_ids, args.allow_placeholder_limits)
     if problems:
         print("Invalid arguments:")
         for problem in problems:

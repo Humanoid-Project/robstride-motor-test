@@ -19,12 +19,12 @@ calibration/
 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
-| `check` | `--can` | Attached robot | Check that the attached robot's motor IDs answer on one channel or all |
+| `check` | `--can` | All robot channels | Check that the robot's motor IDs answer on one channel or all |
 | `find` | `--motor-id` | `0~127` | Find a motor ID |
-| - | `--can` | Attached robot | Select the CAN channel to search |
+| - | `--can` | All robot channels | Select the CAN channel to search |
 | `set` | `--current-id` | `Required` | Select the ID to change |
-| - | `--new-id` | `Required` | Set the new ID (`1~127`); refused when either ID is a blocked RS10P (`17`, `22`) |
-| - | `--can` | Attached robot | Select the CAN channel of the motor |
+| - | `--new-id` | `Required` | Set the new ID (`1~127`) |
+| - | `--can` | All robot channels | Select the CAN channel of the motor |
 
 ```bash
 # Example
@@ -47,7 +47,7 @@ python3 scripts/calibration/motor_id/motor_id.py set --can can4 --current-id 127
 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
-| - | `--ids` | Attached robot | Motors to zero: IDs, groups (`legs`, `head`, `arms`, …) or joint names; refused without a robot identity file |
+| - | `--ids` | All motors | Motors to zero: IDs, groups (`legs`, `head`, `arms`, …) or joint names |
 | - | `--pos-range` | `1` | Set the power-on angle range (`0`: `0..2π`, `1`: `-π..π`) |
 | - | `--save` | Off | Persist the zero and angle range to flash |
 

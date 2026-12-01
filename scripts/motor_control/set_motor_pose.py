@@ -17,25 +17,22 @@ from motor_selection import (
     SELECTOR_HELP,
     BusOpenError,
     SelectionError,
-    add_placeholder_option,
-    motion_problems,
+    ROBOT,
     open_bus,
-    required_variant,
     resolve_motors,
-    variant_motors,
-    variant_summary,
+    robot_summary,
 )
-from robonex_common.can import FeedbackHub, Motor
-from robonex_common.foot_roll import foot_roll
-from robonex_common.joints import ALL_MOTORS, DEFAULT_JOINT_POS, JOINT_BY_MODEL_NAME
-from robonex_common.models import VER2_EDU
-from robonex_common.motors import MOTOR_SPECS
-from robonex_common.protocol import DEFAULT_INTERFACE, HOST_ID, clamp
-from robonex_common.joints import channel_for_motor_id as channel_for_id
+from bench_config import DEFAULT_JOINT_POS
+from robonex_sdk_py.robstride.motor import FeedbackHub, Motor
+from robonex_sdk_py.safety.foot_roll import foot_roll
+from robonex_sdk_py.robot.joints import ALL_MOTORS
+from robonex_sdk_py.robstride.specs import MOTOR_SPECS
+from robonex_sdk_py.robstride.protocol import DEFAULT_INTERFACE, HOST_ID, clamp
+from robonex_sdk_py.robot.joints import channel_for_motor_id as channel_for_id
 
 MOTORS = {
     joint.motor_id: {
-        "target_rad": DEFAULT_JOINT_POS.get(joint.model_name, 0.0),
+        "target_rad": DEFAULT_JOINT_POS.get(joint.motor_id, 0.0),
         "model": joint.motor_model,
     }
     for joint in ALL_MOTORS
@@ -59,18 +56,16 @@ FEEDBACK_FAULT_NAMES = (
 
 
 def foot_rolls(positions):
-    clip = VER2_EDU.foot_roll
+    clip = ROBOT.foot_roll
     rolls = {}
-    for upper_name, lower_name, sign in clip.pairs:
-        upper = JOINT_BY_MODEL_NAME[upper_name].motor_id
-        lower = JOINT_BY_MODEL_NAME[lower_name].motor_id
+    for upper, lower, sign in clip.pairs:
         if upper in positions and lower in positions:
             rolls[(upper, lower)] = foot_roll(sign * positions[upper], sign * positions[lower], clip.coeffs)
     return rolls
 
 
 def roll_path_problems(starts, targets):
-    limit = VER2_EDU.foot_roll.limit
+    limit = ROBOT.foot_roll.limit
     start_rolls = foot_rolls(starts)
     problems = []
     for pair, roll in foot_rolls(targets).items():
@@ -110,7 +105,6 @@ def main(zero_pose=False):
     parser.add_argument("--target-deg", nargs="+", default=[], metavar="ID=DEG",
                         help="Override the target of a selected motor in degrees, e.g. 26=-1.18 (must lie inside "
                              "that joint's limits)")
-    add_placeholder_option(parser)
     add_can_timeout_option(parser)
     parser.set_defaults(
         interface=DEFAULT_INTERFACE,
@@ -123,17 +117,10 @@ def main(zero_pose=False):
     install_stop_signals()
 
     try:
-        variant = required_variant()
-        selected = resolve_motors(args.ids or ["legs"], variant)
+        selected = resolve_motors(args.ids or ["legs"])
     except SelectionError as error:
         parser.error(str(error))
-    print(variant_summary(variant, variant_motors(variant)))
-    problems = motion_problems([joint.motor_id for joint in selected], args.allow_placeholder_limits)
-    if problems:
-        for problem in problems:
-            print(f"ERROR: {problem}")
-        print("Nothing moved. For head and arm motors, check the zero and the free range by hand first.")
-        return 1
+    print(robot_summary())
     active_motor_ids = [joint.motor_id for joint in selected]
     overrides = {}
     for item in args.target_deg:
@@ -269,7 +256,7 @@ def main(zero_pose=False):
             move_time = max(move_time, abs(m["target"] - m["start"]) / MOVE_SPEED)
 
         period = 1.0 / RATE
-        roll_bounds = {pair: max(VER2_EDU.foot_roll.limit, abs(roll)) + ROLL_MARGIN
+        roll_bounds = {pair: max(ROBOT.foot_roll.limit, abs(roll)) + ROLL_MARGIN
                        for pair, roll in foot_rolls({mid: m["start"] for mid, m in motors.items()}).items()}
 
         def check_safety(now):

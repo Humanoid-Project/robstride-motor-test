@@ -16,13 +16,13 @@ from common import (
     DEFAULT_INTERFACE, DEFAULT_LIMIT_MARGIN_RAD, HOST_ID, JOINT_MAP, JOINT_LIMITS_RAD, MECH_POS_INDEX, MOTOR_MODEL,
     RUN_MODE_INDEX, RUN_MODE_OPERATION, SPECS, Motor, add_can_timeout_option, arm_can_watchdog, can_timeout_problem,
     channel_for_id, disarm_can_watchdog, install_stop_signals, joint_limit_for,
-    add_placeholder_option, motion_problems,
 )
-from robonex_common.can import FeedbackHub
-from robonex_common.foot_roll import foot_roll
-from robonex_common.joints import JOINT_BY_MODEL_NAME, MOTOR_BY_ID
-from robonex_common.models import VER2_EDU
-from robonex_common.motors import JOINT_CONTROL_GAINS
+from bench_config import control_gains
+from robonex_sdk_py.robstride.motor import FeedbackHub
+from robonex_sdk_py.robot.robots import get_robot
+from robonex_sdk_py.safety.foot_roll import foot_roll
+
+ROBOT = get_robot("ver3")
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "joint_limit")
 
@@ -69,7 +69,6 @@ def parse_args(argv=None):
     parser.add_argument("--motor-id", "--motor-ids", dest="motor_id", nargs="+",
                         type=lambda v: int(v, 0), default=None,
                         help="With --passive only: motor IDs to read (default: every motor)")
-    add_placeholder_option(parser)
     add_can_timeout_option(parser)
     parser.set_defaults(
         interface=DEFAULT_INTERFACE, host_id=HOST_ID,
@@ -254,18 +253,13 @@ def run_passive(args, motor_ids):
 
 
 def deploy_gains(motor_id):
-    name = MOTOR_BY_ID[motor_id].model_name[:-len("_joint")]
-    if name[:2] in ("l_", "r_"):
-        name = name[2:]
-    return JOINT_CONTROL_GAINS[name]
+    return control_gains(motor_id)
 
 
 def roll_status(positions, measured, ramping=()):
-    clip = VER2_EDU.foot_roll
+    clip = ROBOT.foot_roll
     problems, warnings = [], []
-    for upper_name, lower_name, sign in clip.pairs:
-        upper = JOINT_BY_MODEL_NAME[upper_name].motor_id
-        lower = JOINT_BY_MODEL_NAME[lower_name].motor_id
+    for upper, lower, sign in clip.pairs:
         if upper not in positions or lower not in positions:
             continue
         roll = foot_roll(sign * positions[upper], sign * positions[lower], clip.coeffs)
@@ -587,7 +581,7 @@ def confirm_hold(args, measured, held):
               f"stop outside {math.degrees(band_lo):+.1f}~{math.degrees(band_hi):+.1f} deg")
     print(f"Stops on: feedback loss, fault flags, a held motor faster than {args.max_vel:g} rad/s, "
           f"{math.degrees(HOLD_TOL):.1f} deg off its target, outside its limit, or a held foot rolling past "
-          f"{math.degrees(VER2_EDU.foot_roll.limit - ROLL_MARGIN):.0f} deg.")
+          f"{math.degrees(ROBOT.foot_roll.limit - ROLL_MARGIN):.0f} deg.")
     print("Press Enter when every joint of the measured leg has been moved through its range; the CSV is saved "
           "and every motor brakes and stops.")
     print("Angles are motor angles (knee and ankle: crank angles).")
@@ -714,7 +708,6 @@ def main(argv=None):
     measured = LEGS[args.leg]
     held = next(ids for name, ids in LEGS.items() if name != args.leg)
     problems = [p for p in [can_timeout_problem(args)] if p]
-    problems += motion_problems(measured + held, args.allow_placeholder_limits)
     problems += [f"ID {i}: hold target {math.degrees(hold_target(i, args.limit_margin)):+.1f} deg is outside its joint limit"
                  for i in held if limit_excess(hold_target(i, args.limit_margin), i, args.limit_margin) > 0.0]
     if problems:

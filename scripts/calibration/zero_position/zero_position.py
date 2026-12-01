@@ -13,14 +13,12 @@ from motor_selection import (
     SELECTOR_HELP,
     BusOpenError,
     SelectionError,
-    required_variant,
     open_bus,
     resolve_motors,
-    variant_motors,
-    variant_summary,
+    robot_summary,
 )
-from robonex_common.joints import ALL_MOTORS
-from robonex_common.protocol import (
+from robonex_sdk_py.robot.joints import ALL_MOTORS
+from robonex_sdk_py.robstride.protocol import (
     COMM_PARAMETER_READ,
     COMM_PARAMETER_WRITE,
     COMM_SAVE,
@@ -35,7 +33,7 @@ from robonex_common.protocol import (
     build_arbitration_id,
     parse_arbitration_id,
 )
-from robonex_common.joints import channel_for_motor_id as channel_for_id
+from robonex_sdk_py.robot.joints import channel_for_motor_id as channel_for_id
 
 SAVE_PAYLOAD = bytes([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08])
 TWO_PI = 2.0 * math.pi
@@ -129,15 +127,14 @@ def parse_args():
         description="Set the current position of the RoboNex motors as mechanical zero.")
     parser.add_argument("--ids", nargs="+", default=None, metavar="SEL",
                         help=f"Motors to zero: {SELECTOR_HELP}, e.g. 4,10 or head "
-                             "(default: every motor of the attached robot; a robot identity file is required)")
+                             "(default: every motor of the robot)")
     parser.add_argument("--pos-range", type=int, choices=[0, 1], default=1,
                         help="Set power-on position wrapping: 0=0..2pi, 1=-pi..pi")
     parser.add_argument("--save", action="store_true",
                         help="Persist the zero position and position range to flash")
     args = parser.parse_args()
     try:
-        args.variant = required_variant()
-        args.joints = resolve_motors(args.ids, args.variant)
+        args.joints = resolve_motors(args.ids)
     except SelectionError as error:
         parser.error(str(error))
     return args
@@ -149,7 +146,7 @@ def main():
         print("This command requires an interactive terminal for confirmation.")
         return 1
 
-    print(variant_summary(args.variant, variant_motors(args.variant)))
+    print(robot_summary())
     active_ids = [joint.motor_id for joint in args.joints]
 
     buses = {}

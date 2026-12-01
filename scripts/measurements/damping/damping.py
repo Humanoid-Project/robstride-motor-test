@@ -22,7 +22,6 @@ from common import (
     HOST_ID, DEFAULT_INTERFACE, SPECS,
     RUN_MODE_INDEX, RUN_MODE_OPERATION, MECH_POS_INDEX, FAULT_STA_INDEX,
     Motor, channel_for_id, fault_word_text, active_brake,
-    add_placeholder_option, motion_problems,
     validate_args, report_invalid_args,
     JOINT_LIMITS_RAD, DEFAULT_LIMIT_MARGIN_RAD, joint_limit_for, exceeds_stop_limit,
     add_can_timeout_option, can_timeout_problem, arm_can_watchdog, install_stop_signals,
@@ -58,7 +57,6 @@ def parse_args():
     p.add_argument("--repeats", type=positive_int, default=1, help="Repeats per speed")
     p.add_argument("--ignore-joint-limit", action="store_true",
                    help="Disable joint-limit checks for unloaded bench tests only")
-    add_placeholder_option(p)
     p.add_argument("--max-turns", type=finite_float, default=0.5,
                    help=f"Stop a run after this many output turns from its start (at most {MAX_TURNS_LIMIT})")
     p.add_argument("--hold-time", type=finite_float, default=1.5,
@@ -349,7 +347,6 @@ def main():
     problem = can_timeout_problem(args)
     if problem:
         problems.append(problem)
-    problems.extend(motion_problems([args.motor_id], args.allow_placeholder_limits))
     if report_invalid_args(problems):
         return 1
 

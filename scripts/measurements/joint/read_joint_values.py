@@ -15,16 +15,14 @@ from motor_selection import (
     SELECTOR_HELP,
     BusOpenError,
     SelectionError,
-    attached_variant,
     bus_map_summary,
     channel_groups,
     motors_by_channel,
     open_bus,
     resolve_motors,
-    variant_motors,
-    variant_summary,
+    robot_summary,
 )
-from robonex_common.protocol import (
+from robonex_sdk_py.robstride.protocol import (
     COMM_PARAMETER_READ,
     DEFAULT_INTERFACE,
     HOST_ID,
@@ -213,8 +211,8 @@ def watch(channels, interface, host_id, timeout, hz, duration, header, log=None,
         return bool(shared["errors"] or shared["dead"])
 
 
-def select_channels(args, variant):
-    joints = resolve_motors(args.ids, variant)
+def select_channels(args):
+    joints = resolve_motors(args.ids)
     channels = motors_by_channel(joints)
     if args.can is not None:
         if args.can not in channels:
@@ -243,7 +241,7 @@ def build_parser():
     parser = argparse.ArgumentParser(
         description="Print the mechanical joint angle of RoboNex motors (read-only; never enables a motor).")
     parser.add_argument("--ids", nargs="+", default=None, metavar="SEL",
-                        help=f"Motors to read: {SELECTOR_HELP} (default: every motor of the attached robot)")
+                        help=f"Motors to read: {SELECTOR_HELP} (default: every motor of the robot)")
     parser.add_argument("--can", default=None, metavar="CH",
                         help="Only read the selected motors on this CAN channel, e.g. can1")
     parser.add_argument("--watch", action="store_true", help="Keep refreshing instead of printing once")
@@ -264,12 +262,11 @@ def main(argv=None):
     if timeout is None:
         timeout = WATCH_TIMEOUT if args.watch else ONESHOT_TIMEOUT
     try:
-        variant = attached_variant()
-        channels = select_channels(args, variant)
+        channels = select_channels(args)
     except SelectionError as exc:
         parser.error(str(exc))
 
-    header = [variant_summary(variant, variant_motors(variant)), bus_map_summary()]
+    header = [robot_summary(), bus_map_summary()]
     log = CsvLog(args.csv) if args.csv else None
     try:
         if args.watch:

@@ -8,21 +8,18 @@ import can
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from motor_selection import (
-    BLOCKED_MOTOR_MODELS,
     SELECTOR_HELP,
     BusOpenError,
     SelectionError,
-    attached_variant,
     format_ids,
     motors_by_channel,
     open_bus,
     resolve_motors,
-    variant_motors,
-    variant_summary,
+    robot_summary,
 )
-from robonex_common.can import Motor, drain
-from robonex_common.motors import MOTOR_SPECS
-from robonex_common.protocol import DEFAULT_INTERFACE, HOST_ID
+from robonex_sdk_py.robstride.motor import Motor, drain
+from robonex_sdk_py.robstride.specs import MOTOR_SPECS
+from robonex_sdk_py.robstride.protocol import DEFAULT_INTERFACE, HOST_ID
 
 MODE_NAMES = {0: "Reset", 1: "Calibration", 2: "Motor active"}
 STATUSES = ("stopped", "active", "unconfirmed", "send_failed", "channel_unavailable", "interrupted")
@@ -35,14 +32,13 @@ def parse_args():
         description="Brake and disable the selected motors before disconnecting power."
     )
     parser.add_argument("--ids", nargs="+", default=None, metavar="SEL",
-                        help=f"Motors to stop: {SELECTOR_HELP} (default: every motor of the attached robot)")
+                        help=f"Motors to stop: {SELECTOR_HELP} (default: every motor of the robot)")
     parser.add_argument("--brake-time", type=float, default=0.3)
     parser.add_argument("--kd", type=float, default=3.0)
     parser.set_defaults(interface=DEFAULT_INTERFACE, host_id=HOST_ID)
     args = parser.parse_args()
     try:
-        args.variant = attached_variant()
-        args.joints = resolve_motors(args.ids, args.variant)
+        args.joints = resolve_motors(args.ids)
     except SelectionError as error:
         parser.error(str(error))
     return args
@@ -57,13 +53,9 @@ def motor_for(joint, buses, motors, host_id):
 
 
 def brake(args, buses, motors):
-    braked = {i: m for i, m in motors.items() if m.spec.name.lower() not in BLOCKED_MOTOR_MODELS}
-    skipped = sorted(set(motors) - set(braked))
-    if skipped:
-        print(f"No damping brake for IDs {', '.join(map(str, skipped))} (RS10P gain range not settled); stop frame only.")
     deadline = time.monotonic() + args.brake_time
     while time.monotonic() < deadline:
-        for motor in braked.values():
+        for motor in motors.values():
             try:
                 motor.control(
                     pos=0.0,
@@ -155,7 +147,7 @@ def report(joints, results):
 
 def main():
     args = parse_args()
-    print(variant_summary(args.variant, variant_motors(args.variant)))
+    print(robot_summary())
     results = {joint.motor_id: None for joint in args.joints}
     buses = {}
     motors = {}

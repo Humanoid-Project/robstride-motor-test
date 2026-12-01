@@ -10,19 +10,15 @@ import can
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from motor_selection import (
+    ROBOT_MOTORS,
     SelectionError,
-    attached_variant,
     format_ids,
     ip_link_hint,
     motors_by_channel,
-    variant_motors,
-    variant_summary,
+    robot_summary,
 )
-from robonex_common.buses import bus_map
-from robonex_common.joints import MOTOR_BY_ID
-from robonex_common.limits import require_not_blocked
-from robonex_common.motors import MotorBlockedError
-from robonex_common.protocol import (
+from robonex_sdk_py.robot.buses import bus_map
+from robonex_sdk_py.robstride.protocol import (
     COMM_DEVICE_ID,
     COMM_PARAMETER_READ,
     COMM_SET_CAN_ID,
@@ -200,12 +196,10 @@ def scan_ids(bus, targets, timeout, progress=None):
 
 
 def expected_ids_by_channel():
-    variant = attached_variant()
-    pool = variant_motors(variant)
-    print(variant_summary(variant, pool))
+    print(robot_summary())
     return {
         channel: tuple(joint.motor_id for joint in joints)
-        for channel, joints in motors_by_channel(pool).items()
+        for channel, joints in motors_by_channel(ROBOT_MOTORS).items()
     }
 
 
@@ -312,11 +306,6 @@ def run_set(args):
     if args.current_id == args.new_id:
         print(f"No change: ID is already {args.current_id}")
         return 0
-    try:
-        require_not_blocked([motor_id for motor_id in (args.current_id, args.new_id) if motor_id in MOTOR_BY_ID])
-    except MotorBlockedError as error:
-        print(f"ERROR: {error}; no ID change sent")
-        return 1
     buses = {}
     try:
         for channel in selected_channels(args, expected_ids_by_channel()):
@@ -360,12 +349,12 @@ def build_parser():
     commands = parser.add_subparsers(dest="command", required=True)
     can_option = argparse.ArgumentParser(add_help=False)
     can_option.add_argument("--can", choices=sorted(set(bus_map().values())), default=None,
-                            help="CAN channel to use (default: every channel the attached robot's motors use)")
+                            help="CAN channel to use (default: every channel the robot's motors use)")
 
-    check = commands.add_parser("check", parents=[can_option], help="Check that every motor of the attached robot answers on its channel")
+    check = commands.add_parser("check", parents=[can_option], help="Check that every motor of the robot answers on its channel")
     check.set_defaults(handler=run_check)
 
-    find = commands.add_parser("find", parents=[can_option], help="Search IDs 0-127 on the attached robot's CAN channels")
+    find = commands.add_parser("find", parents=[can_option], help="Search IDs 0-127 on the robot's CAN channels")
     find.add_argument("--motor-id", type=parse_id)
     find.set_defaults(handler=run_find)
 

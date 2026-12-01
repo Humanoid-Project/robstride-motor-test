@@ -27,12 +27,11 @@ from common import (
     HOST_ID, DEFAULT_INTERFACE, SPECS, RATED_TORQUE,
     RUN_MODE_INDEX, RUN_MODE_OPERATION, FAULT_STA_INDEX,
     Motor, channel_for_id, fault_word_text, active_brake,
-    add_placeholder_option, motion_problems,
     validate_args, report_invalid_args,
     DEFAULT_LIMIT_MARGIN_RAD, exceeds_joint_limit, exceeds_stop_limit, outside_position_domain,
     add_can_timeout_option, can_timeout_problem, arm_can_watchdog, install_stop_signals,
 )
-from robonex_common.can import drain
+from robonex_sdk_py.robstride.motor import drain
 
 MODE_RUNNING = 2
 IQF_INDEX = 0x701A
@@ -88,7 +87,6 @@ def parse_args(argv=None):
     p.add_argument("--max-vel", type=finite_float, default=1.0, help="Stop above this speed in rad/s")
     p.add_argument("--ignore-joint-limit", action="store_true",
                    help="Disable joint-limit checks for bench tests only (not with --target-deg)")
-    add_placeholder_option(p)
     add_can_timeout_option(p)
     p.set_defaults(interface=DEFAULT_INTERFACE, host_id=HOST_ID, feedback_timeout=0.3,
                    limit_margin=DEFAULT_LIMIT_MARGIN_RAD, out=None)
@@ -120,7 +118,6 @@ def argument_problems(args):
         problems.append(f"--rate-hz {args.rate_hz} is above {MAX_RATE_HZ:g}")
     if args.max_vel <= 0:
         problems.append(f"--max-vel must be positive ({args.max_vel})")
-    problems.extend(motion_problems([args.motor_id], args.allow_placeholder_limits))
     if args.max_error_deg > MAX_TRACKING_DEG:
         problems.append(f"--max-error-deg {args.max_error_deg} is above {MAX_TRACKING_DEG:g}")
     if args.target_deg is not None:

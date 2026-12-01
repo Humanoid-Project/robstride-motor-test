@@ -5,11 +5,10 @@ import os
 import sys
 import time
 from datetime import datetime
-from pathlib import Path
 
-from robonex_common.imu import DEFAULT_IMU_BAUDRATE as DEFAULT_BAUD
-from robonex_common.imu import DEFAULT_IMU_PORT as DEFAULT_PORT
-from robonex_common.imu import MOUNT_ROLL_DEG
+from robonex_sdk_py.sensors.imu import DEFAULT_IMU_BAUDRATE as DEFAULT_BAUD
+from robonex_sdk_py.sensors.imu import DEFAULT_IMU_PORT as DEFAULT_PORT
+from robonex_sdk_py.sensors.imu import MOUNT_ROLL_DEG
 DEFAULT_DURATION = 60.0
 DEG = 3.141592653589793 / 180.0
 
@@ -22,23 +21,18 @@ def parse_args():
     p.add_argument("--port", default=DEFAULT_PORT)
     p.add_argument("--duration", type=float, default=DEFAULT_DURATION,
                    help="Capture time in seconds")
-    p.set_defaults(
-        baud=DEFAULT_BAUD,
-        n100_dir=str(Path(__file__).resolve().parent),
-    )
+    p.set_defaults(baud=DEFAULT_BAUD)
     return p.parse_args()
 
 
 def main():
     args = parse_args()
 
-    sys.path.insert(0, args.n100_dir)
     try:
-        import n100
+        from robonex_sdk_py.sensors import n100
     except ImportError as e:
-        print(f"ERROR: Failed to import n100: {e}")
-        print(f"  cd {args.n100_dir} && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "
-              f"&& cmake --build build -j")
+        print(f"ERROR: Failed to import robonex_sdk_py.sensors.n100: {e}")
+        print("  pip install -r requirements.txt")
         return 1
 
     print(f"Capturing IMU {args.port} at {args.baud} baud for {args.duration:.1f}s; keep the IMU stationary.")

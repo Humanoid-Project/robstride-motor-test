@@ -5,14 +5,13 @@
 # Example
 cd ~/humanoid_project
 git clone https://github.com/Humanoid-Project/robstride-motor-test.git
-git clone https://github.com/Humanoid-Project/imu-n100-test.git IMU_N100_Test
 cd robstride-motor-test
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-`robonex-common` is pinned in `requirements.txt` — see [`robonex-common/setup/SETUP.md`](https://github.com/Humanoid-Project/robonex-common/blob/main/setup/SETUP.md).
+`robonex-sdk-python` is pinned in `requirements.txt` — see [`robonex_sdk_python/README.md`](https://github.com/Humanoid-Project/robonex_sdk_python/blob/v3.1.0/README.md).
 
 <br>
 
@@ -27,13 +26,7 @@ pip install -r requirements.txt
 | `21`–`25` | `right_shoulder_pitch`, `right_shoulder_roll`, `right_shoulder_yaw`, `right_elbow`, `right_wrist_yaw` | `right_arm` | rs02, rs10p, rs00, rs00, rs05 | `can3` |
 | `26`–`27` | `neck_yaw`, `neck_pitch` (`28` reserved) | `head` | rs05 | `can4` |
 
-One robot model, `ver2` (all IDs above); an identity file that still says `ver2_edu` is read as `ver2`. Every arm and head limit (`16`–`27`: shoulder pitch ±100°, neck pitch ±73°, the others ±45° / ±30°) is a PLACEHOLDER until measured; tools that enable motors refuse those IDs without `--allow-placeholder-limits`, and on a bench motor whose zero is not the robot's also need `--ignore-joint-limit`. `--ids` also takes `legs`, `arms`, `all` and joint names; the default set is the attached robot's, read from `~/.config/robonex/robot_model`, and tools that enable motors refuse to run without it:
-
-```bash
-# Example
-mkdir -p ~/.config/robonex
-echo ver2 > ~/.config/robonex/robot_model
-```
+One robot, `ver3` (all IDs above); joint limits come from `robonex-sdk-python`. A bench motor whose zero is not the robot's needs `--ignore-joint-limit`. `--ids` also takes `legs`, `arms`, `all` and joint names (hardware names such as `left_knee_pitch`); the default set is every motor above.
 
 <br>
 
@@ -57,7 +50,7 @@ sudo ip link set can4 up type can bitrate 1000000
 sudo ip link set can4 txqueuelen 1000
 ```
 
-Motor group to channel: `left_leg can0`, `right_leg can1`, `left_arm can2`, `right_arm can3`, `head can4` (`robonex-common` `DEFAULT_BUS_MAP`). Override per machine in `~/.config/robonex/bus_map.json`:
+Motor group to channel: `left_leg can0`, `right_leg can1`, `left_arm can2`, `right_arm can3`, `head can4` (`robonex-sdk-python` `DEFAULT_BUS_MAP`). Override per machine in `~/.config/robonex/bus_map.json`:
 
 ```bash
 # Example

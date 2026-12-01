@@ -9,15 +9,16 @@ import time
 SCRIPTS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
-from motor_selection import PLACEHOLDER_CONSENT_FLAG, add_placeholder_option, blocked_model_problem, motion_problems
-from robonex_common.can import FeedbackHub, Motor
-from robonex_common.joints import ALL_MOTORS, MOTOR_BY_ID, MOTOR_LIMITS_BY_ID
-from robonex_common.joints import channel_for_motor_id as channel_for_id
-from robonex_common.limits import (
+import motor_selection
+from bench_config import ARMATURE
+from robonex_sdk_py.robstride.motor import FeedbackHub, Motor
+from robonex_sdk_py.robot.joints import ALL_MOTORS, MOTOR_BY_ID, MOTOR_LIMITS_BY_ID
+from robonex_sdk_py.robot.joints import channel_for_motor_id as channel_for_id
+from robonex_sdk_py.safety.limits import (
     DEFAULT_LIMIT_MARGIN_RAD, exceeds_joint_limit, exceeds_stop_limit, joint_limit_for, stop_limit_for,
 )
-from robonex_common.motors import MOTOR_PHYSICS, MOTOR_SPECS, PEAK_TORQUE, RATED_TORQUE
-from robonex_common.protocol import (
+from robonex_sdk_py.robstride.specs import MOTOR_SPECS, PEAK_TORQUE, RATED_TORQUE
+from robonex_sdk_py.robstride.protocol import (
     COMM_PARAMETER_WRITE,
     DEFAULT_INTERFACE,
     FAULT_BIT_NAMES,
@@ -35,7 +36,7 @@ JOINT_LIMITS_RAD = MOTOR_LIMITS_BY_ID
 MOTOR_MODEL = {joint.motor_id: joint.motor_model for joint in ALL_MOTORS}
 MECH_POS_INDEX = MECHANICAL_POSITION_INDEX
 FAULT_STA_INDEX = FAULT_STATUS_INDEX
-PLACEHOLDER_ARMATURE = {model: values["armature"] for model, values in MOTOR_PHYSICS.items()}
+PLACEHOLDER_ARMATURE = dict(ARMATURE)
 PLACEHOLDER_DAMPING = {"rs02": 0.2, "rs03": 0.2}
 SPEC_SHEET_ARMATURE = {"rs00": 0.001, "rs05": 0.0007, "rs10p": 0.00625}
 CAN_TIMEOUT_INDEX = 0x7028
@@ -165,9 +166,6 @@ def resolve_model(parser, args):
     if joint is None:
         if args.model is None:
             parser.error(f"ID {args.motor_id} is not a RoboNex joint; pass --model explicitly")
-        problem = blocked_model_problem(args.model, args.motor_id)
-        if problem:
-            parser.error(problem)
         return args
     if args.model is None:
         args.model = joint.motor_model

@@ -22,16 +22,17 @@ from common import (
     HOST_ID, DEFAULT_INTERFACE, SPECS, RATED_TORQUE, PEAK_TORQUE,
     RUN_MODE_INDEX, RUN_MODE_OPERATION, MECH_POS_INDEX, FAULT_STA_INDEX,
     Motor, channel_for_id, fault_word_text, active_brake,
-    add_placeholder_option, motion_problems,
     validate_args, report_invalid_args,
     JOINT_LIMITS_RAD, DEFAULT_LIMIT_MARGIN_RAD, joint_limit_for, exceeds_joint_limit, exceeds_stop_limit, MOTOR_MODEL,
     add_can_timeout_option, can_timeout_problem, arm_can_watchdog, install_stop_signals,
 )
-from robonex_common.can import FeedbackHub
-from robonex_common.foot_roll import foot_roll
-from robonex_common.joints import DEFAULT_JOINT_POS, JOINT_BY_ID, JOINT_BY_MODEL_NAME
-from robonex_common.models import VER2_EDU
-from robonex_common.motors import JOINT_CONTROL_GAINS
+from bench_config import DEFAULT_JOINT_POS, control_gains
+from robonex_sdk_py.robstride.motor import FeedbackHub
+from robonex_sdk_py.robot.joints import JOINT_BY_ID
+from robonex_sdk_py.robot.robots import get_robot
+from robonex_sdk_py.safety.foot_roll import foot_roll
+
+ROBOT = get_robot("ver3")
 
 ARG_CHECKS = [
     ("start-torque", "torque"), ("step", "positive"), ("max-torque", "torque"),
@@ -72,7 +73,6 @@ def parse_args():
                    help="Torque search upper bound in N*m; a run ends without a breakaway if no movement by then")
     p.add_argument("--ignore-joint-limit", action="store_true",
                    help="Disable joint-limit checks for unloaded bench tests only")
-    add_placeholder_option(p)
     p.add_argument("--pose", choices=["current", "zero", "stand"], default="current",
                    help="Start pose: current (as found), zero, or stand (the policy default pose); the measured and held "
                         "motors move there slowly before each search")
@@ -138,20 +138,17 @@ def confirm(args, model):
 def pose_target(motor_id, pose):
     if pose == "zero":
         return 0.0
-    return float(DEFAULT_JOINT_POS[JOINT_BY_ID[motor_id].model_name])
+    return float(DEFAULT_JOINT_POS[motor_id])
 
 
 def deploy_gains(motor_id):
-    name = JOINT_BY_ID[motor_id].model_name
-    return JOINT_CONTROL_GAINS[name[2:-len("_joint")]]
+    return control_gains(motor_id)
 
 
 def roll_problems(positions):
-    clip = VER2_EDU.foot_roll
+    clip = ROBOT.foot_roll
     problems = []
-    for upper_name, lower_name, sign in clip.pairs:
-        upper = JOINT_BY_MODEL_NAME[upper_name].motor_id
-        lower = JOINT_BY_MODEL_NAME[lower_name].motor_id
+    for upper, lower, sign in clip.pairs:
         if upper in positions and lower in positions:
             roll = foot_roll(sign * positions[upper], sign * positions[lower], clip.coeffs)
             if abs(roll) > clip.limit - ROLL_MARGIN:
@@ -168,8 +165,8 @@ def limit_problems(positions, args):
 
 
 def partner_ankle(motor_id):
-    for upper_name, lower_name, _ in VER2_EDU.foot_roll.pairs:
-        ids = (JOINT_BY_MODEL_NAME[upper_name].motor_id, JOINT_BY_MODEL_NAME[lower_name].motor_id)
+    for upper, lower, _ in ROBOT.foot_roll.pairs:
+        ids = (upper, lower)
         if motor_id in ids:
             return ids[1] if ids[0] == motor_id else ids[0]
     return None
@@ -682,7 +679,6 @@ def main():
     if not problems and args.pose != "current":
         targets = {i: pose_target(i, args.pose) for i in [args.motor_id] + args.hold_ids}
         problems += limit_problems(targets, args) + roll_problems(targets)
-    problems.extend(motion_problems([args.motor_id] + args.hold_ids, args.allow_placeholder_limits))
     if report_invalid_args(problems):
         return 1
 

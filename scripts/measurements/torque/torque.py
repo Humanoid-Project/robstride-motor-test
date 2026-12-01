@@ -8,9 +8,9 @@ import time
 import can
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from motor_selection import SELECTOR_HELP, BusOpenError, SelectionError, attached_variant, open_bus, resolve_motors
-from robonex_common.can import FeedbackHub, Motor
-from robonex_common.protocol import DEFAULT_INTERFACE, HOST_ID
+from motor_selection import SELECTOR_HELP, BusOpenError, SelectionError, open_bus, resolve_motors
+from robonex_sdk_py.robstride.motor import FeedbackHub, Motor
+from robonex_sdk_py.robstride.protocol import DEFAULT_INTERFACE, HOST_ID
 
 REFRESH_DEFAULT_HZ = 10.0
 STALE_DEFAULT_S = 0.3
@@ -18,14 +18,14 @@ STALE_DEFAULT_S = 0.3
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Passively display type 0x02 torque feedback from every motor of the attached RoboNex robot."
+        description="Passively display type 0x02 torque feedback from every motor of the RoboNex robot."
     )
     parser.add_argument("--refresh", type=float, default=REFRESH_DEFAULT_HZ,
                         help="Terminal refresh rate in Hz")
     parser.add_argument("--stale-after", type=float, default=STALE_DEFAULT_S,
                         help="Mark feedback stale after this many seconds")
     parser.add_argument("--ids", nargs="+", default=None, metavar="SEL",
-                        help=f"Motors to monitor: {SELECTOR_HELP} (default: every motor of the attached robot); "
+                        help=f"Motors to monitor: {SELECTOR_HELP} (default: every motor of the robot); "
                              "only their CAN channels are opened")
     return parser.parse_args()
 
@@ -162,7 +162,7 @@ def main():
         print("ERROR: Run this monitor in an interactive terminal.")
         return 1
     try:
-        args.joints = resolve_motors(args.ids, attached_variant())
+        args.joints = resolve_motors(args.ids)
     except SelectionError as error:
         print(f"ERROR: {error}")
         return 1
