@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import os
+import re
 import struct
 import sys
 import time
@@ -17,7 +18,6 @@ from motor_selection import (
     motors_by_channel,
     robot_summary,
 )
-from robonex_sdk_py.robot.buses import bus_map
 from robonex_sdk_py.robstride.protocol import (
     COMM_DEVICE_ID,
     COMM_PARAMETER_READ,
@@ -38,6 +38,12 @@ SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
 class MotorIdError(RuntimeError):
     pass
+
+
+def parse_channel(value):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", value):
+        raise argparse.ArgumentTypeError(f"not a valid interface name: {value}")
+    return value
 
 
 def parse_id(value):
@@ -348,8 +354,8 @@ def build_parser():
     parser = argparse.ArgumentParser(description="Check, find, or change a Robstride motor CAN ID.")
     commands = parser.add_subparsers(dest="command", required=True)
     can_option = argparse.ArgumentParser(add_help=False)
-    can_option.add_argument("--can", choices=sorted(set(bus_map().values())), default=None,
-                            help="CAN channel to use (default: every channel the robot's motors use)")
+    can_option.add_argument("--can", type=parse_channel, default=None,
+                            help="CAN channel to use, also one outside the bus map (default: every channel the robot's motors use)")
 
     check = commands.add_parser("check", parents=[can_option], help="Check that every motor of the robot answers on its channel")
     check.set_defaults(handler=run_check)
