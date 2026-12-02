@@ -1,7 +1,7 @@
 import can
 
 from robonex_sdk_py.robot.buses import DEFAULT_BUS_MAP, BusMapError, bus_map, bus_map_path
-from robonex_sdk_py.robot.joints import GROUP_ID_RANGES, MOTOR_BY_ID
+from robonex_sdk_py.robot.joints import GROUP_ID_RANGES, MOTOR_BY_HARDWARE_NAME, MOTOR_BY_ID
 from robonex_sdk_py.robot.robots import get_robot
 
 try:
@@ -16,7 +16,7 @@ GROUP_ALIASES = {
     "arms": ("left_arm", "right_arm"),
 }
 SELECTOR_NAMES = tuple(GROUP_ID_RANGES) + tuple(GROUP_ALIASES) + ("all",)
-MOTOR_BY_NAME = {joint.hardware_name: joint for joint in ROBOT_MOTORS}
+MOTOR_BY_NAME = {name: joint for name, joint in MOTOR_BY_HARDWARE_NAME.items() if joint in ROBOT_MOTORS}
 SELECTOR_HELP = (
     "motor IDs, group names (" + ", ".join(SELECTOR_NAMES) + ") or joint names "
     "such as left_knee_pitch; space- or comma-separated"
