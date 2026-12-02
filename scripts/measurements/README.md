@@ -637,12 +637,13 @@ python3 scripts/measurements/joint/scan_joint_limits.py --passive --motor-id 5 6
 
 ### `motor_noise.py`
 
-Enables stationary motors with velocity damping and records type `0x02` position, velocity, torque, temperature, and timestamps to CSV.
+Enables stationary motors at zero torque (kp 0, kd `--kd`) and records type `0x02` position, velocity, torque, temperature, and timestamps to CSV.
 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
 | - | `--motor-id` | All motors | Select one or more motors to capture |
 | - | `--duration` | `60` | Set simultaneous capture time per active CAN channel |
+| - | `--kd` | `0` | Velocity damping during the capture; the recorded noise floors use `0` |
 
 ```bash
 # Example

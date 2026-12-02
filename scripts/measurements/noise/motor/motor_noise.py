@@ -21,7 +21,7 @@ DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 FEEDBACK_SOURCE = "type_0x02"
 
 DEFAULT_DURATION = 60.0
-DEFAULT_KD = 1.0
+DEFAULT_KD = 0.0
 DEFAULT_FEEDBACK_TIMEOUT = 0.05
 MAX_FEEDBACK_TIMEOUT = 0.5
 
@@ -34,8 +34,11 @@ def parse_args():
                         help="One or more motor IDs to capture (default: every registered motor)")
     parser.add_argument("--duration", type=float, default=DEFAULT_DURATION,
                         help="Capture time per channel in seconds")
+    parser.add_argument("--kd", type=float, default=DEFAULT_KD,
+                        help="Velocity damping while capturing (default 0: zero torque, as in the recorded "
+                             "noise floors; use a small value only for joints that would drift)")
     parser.set_defaults(
-        interface=DEFAULT_INTERFACE, host_id=HOST_ID, kd=DEFAULT_KD,
+        interface=DEFAULT_INTERFACE, host_id=HOST_ID,
         feedback_timeout=DEFAULT_FEEDBACK_TIMEOUT,
     )
     return parser.parse_args()
@@ -46,14 +49,14 @@ def validate_args(args, motor_ids):
     if not math.isfinite(args.duration) or args.duration <= 0.0:
         problems.append("--duration must be a finite value greater than zero.")
     if not math.isfinite(args.kd) or args.kd < 0.0:
-        problems.append("Internal kd must be finite and nonnegative.")
+        problems.append("--kd must be finite and nonnegative.")
     else:
         exceeded = [
             motor_id for motor_id in motor_ids
             if args.kd > SPECS[MOTOR_MODEL[motor_id]].kd_max
         ]
         if exceeded:
-            problems.append(f"Internal kd exceeds the limit for motor IDs {exceeded}.")
+            problems.append(f"--kd exceeds the limit for motor IDs {exceeded}.")
     if (not math.isfinite(args.feedback_timeout)
             or args.feedback_timeout <= 0.0
             or args.feedback_timeout > MAX_FEEDBACK_TIMEOUT):
@@ -65,7 +68,7 @@ def validate_args(args, motor_ids):
 
 def confirm(args):
     print(f"Motors: {sorted(set(args.motor_id))}; duration: {args.duration:.1f}s per channel")
-    print(f"WARNING: Motors will be enabled with velocity damping (kd={args.kd}).")
+    print(f"WARNING: Motors will be enabled at zero torque with kd={args.kd}.")
     if not sys.stdin.isatty():
         print("ERROR: Run this command in an interactive terminal.")
         return False
