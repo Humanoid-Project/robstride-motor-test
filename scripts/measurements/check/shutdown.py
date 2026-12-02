@@ -64,7 +64,7 @@ def brake(args, buses, motors):
                     kd=min(args.kd, motor.spec.kd_max),
                     torque=0.0,
                 )
-            except can.CanError:
+            except (can.CanError, OSError):
                 pass
         for bus in buses.values():
             drain(bus)
@@ -91,7 +91,7 @@ def disable_all(args, results, buses, motors):
     for motor_id, motor in motors.items():
         try:
             motor.stop()
-        except can.CanError as error:
+        except (can.CanError, OSError) as error:
             results[motor_id] = ("send_failed", None, str(error))
             continue
         feedback = motor.poll_feedback(timeout=0.2)
@@ -116,7 +116,7 @@ def stop_remaining(args, results, buses, motors):
         try:
             motor.stop()
             detail = "stop sent after interrupt, not confirmed"
-        except can.CanError as error:
+        except (can.CanError, OSError) as error:
             detail = f"stop send failed after interrupt ({error})"
         results[joint.motor_id] = ("interrupted", None, detail)
 
