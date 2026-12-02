@@ -170,6 +170,8 @@ def main():
     if placeholder:
         ratio = b / placeholder if placeholder else float("nan")
         print(f"Simulator {model}: {placeholder} N*m/(rad/s), measured/simulator {ratio:.1f}x")
+    elif placeholder == 0.0:
+        print(f"Simulator {model}: no viscous damping (0 N*m/(rad/s))")
 
     n_pos = int(np.sum(omega > 0))
     n_neg = int(np.sum(omega < 0))
