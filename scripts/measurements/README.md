@@ -561,7 +561,8 @@ python3 scripts/measurements/rs10p_decode/analyze_rs10p_decode.py scripts/measur
 
 ### `read_joint_values.py`
 
-Reads the type `0x11` mechanical position of each motor, grouped by CAN channel, and the motor temperature (0x3006, about once a second; `n/a` when a motor does not answer it); it never enables a motor.
+Reads the type `0x11` mechanical position of each motor, grouped by CAN channel; it never enables a motor.
+`--temp` turns on the motors' active reporting (type `0x18`) for the run and reads the temperature from those frames.
 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
@@ -570,6 +571,7 @@ Reads the type `0x11` mechanical position of each motor, grouped by CAN channel,
 | - | `--watch` | Off | Continuously refresh joint values |
 | - | `--hz` | `10` | Set the `--watch` screen refresh rate |
 | - | `--duration` | `0` | Stop `--watch` after this many seconds (`0`: until Ctrl-C) |
+| - | `--temp` | Off | With `--watch`: show the motor temperature next to the position |
 | - | `--csv` | - | Write every reading as a timestamped row |
 
 ```bash
@@ -580,6 +582,7 @@ python3 scripts/measurements/joint/read_joint_values.py --ids left_leg 26
 python3 scripts/measurements/joint/read_joint_values.py --ids left_knee_pitch,right_knee_pitch
 python3 scripts/measurements/joint/read_joint_values.py --can can1
 python3 scripts/measurements/joint/read_joint_values.py --watch
+python3 scripts/measurements/joint/read_joint_values.py --watch --temp
 python3 scripts/measurements/joint/read_joint_values.py --watch --hz 20 --ids arms
 
 # Log for 30 s
@@ -591,7 +594,7 @@ python3 scripts/measurements/joint/read_joint_values.py \
 
 | Output | Description |
 | --- | --- |
-| `--csv` file | `time_s`, `unix_time`, `channel`, `motor_id`, `joint`, `position_rad` (empty: no response), `temp_c` (empty: not read this cycle or no answer) |
+| `--csv` file | `time_s`, `unix_time`, `channel`, `motor_id`, `joint`, `position_rad` (empty: no response), `temp_c` (empty: no `--temp` or no report yet) |
 
 <br>
 

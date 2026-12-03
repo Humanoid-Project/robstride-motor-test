@@ -23,6 +23,8 @@ from motor_selection import (
     robot_summary,
 )
 from robonex_sdk_py.robstride.protocol import (
+    COMM_ACTIVE_REPORT,
+    COMM_FEEDBACK,
     COMM_PARAMETER_READ,
     DEFAULT_INTERFACE,
     HOST_ID,
@@ -34,17 +36,31 @@ from robonex_sdk_py.robstride.protocol import (
 ONESHOT_TIMEOUT = 0.1
 WATCH_TIMEOUT = 0.02
 CSV_FIELDS = ("time_s", "unix_time", "channel", "motor_id", "joint", "position_rad", "temp_c")
-MOTOR_TEMP_INDEX = 0x3006
-TEMP_PERIOD = 1.0
-TEMP_MISS_LIMIT = 3
 TEMP_RANGE_C = (-40.0, 200.0)
-UNSUPPORTED = "unsupported"
+REPORT_REPEATS = 2
 CLEAR_SCREEN = "\033[2J\033[3J\033[H"
 
 
-def read_param(bus, host_id, motor_id, index, fmt, timeout=0.1):
+def feedback_temp(msg):
+    comm_type, data16, _ = parse_arbitration_id(msg.arbitration_id)
+    payload = bytes(msg.data)
+    if comm_type not in (COMM_FEEDBACK, COMM_ACTIVE_REPORT) or len(payload) < 8:
+        return None
+    temp = int.from_bytes(payload[6:8], "big") / 10.0
+    if not TEMP_RANGE_C[0] <= temp <= TEMP_RANGE_C[1]:
+        return None
+    return data16 & 0xFF, temp
+
+
+def set_active_report(bus, host_id, motor_id, enable):
+    bus.send(can.Message(
+        arbitration_id=build_arbitration_id(COMM_ACTIVE_REPORT, host_id, motor_id),
+        data=bytes((1, 2, 3, 4, 5, 6, 1 if enable else 0, 0)), is_extended_id=True))
+
+
+def read_mech_position(bus, host_id, motor_id, timeout=0.1, temps=None):
     data = bytearray(8)
-    struct.pack_into("<H", data, 0, index)
+    struct.pack_into("<H", data, 0, MECHANICAL_POSITION_INDEX)
     bus.send(can.Message(
         arbitration_id=build_arbitration_id(COMM_PARAMETER_READ, host_id, motor_id),
         data=bytes(data), is_extended_id=True))
@@ -55,29 +71,21 @@ def read_param(bus, host_id, motor_id, index, fmt, timeout=0.1):
         if msg is None or not msg.is_extended_id:
             continue
         comm_type, data16, destination = parse_arbitration_id(msg.arbitration_id)
+        if temps is not None:
+            reading = feedback_temp(msg)
+            if reading is not None and reading[0] in temps:
+                temps[reading[0]] = reading[1]
         if comm_type != COMM_PARAMETER_READ or destination != host_id or (data16 & 0xFF) != motor_id:
             continue
         payload = bytes(msg.data)
         if len(payload) < 8:
             continue
-        if int.from_bytes(payload[0:2], "little") != index:
+        if int.from_bytes(payload[0:2], "little") != MECHANICAL_POSITION_INDEX:
             continue
         if data16 >> 8:
             return None
-        return struct.unpack_from(fmt, payload, 4)[0]
+        return struct.unpack_from("<f", payload, 4)[0]
     return None
-
-
-def read_mech_position(bus, host_id, motor_id, timeout=0.1):
-    return read_param(bus, host_id, motor_id, MECHANICAL_POSITION_INDEX, "<f", timeout)
-
-
-def read_motor_temp(bus, host_id, motor_id, timeout=0.1):
-    raw = read_param(bus, host_id, motor_id, MOTOR_TEMP_INDEX, "<h", timeout)
-    if raw is None:
-        return None
-    temp = raw / 10.0
-    return temp if TEMP_RANGE_C[0] <= temp <= TEMP_RANGE_C[1] else None
 
 
 class CsvLog:
@@ -92,7 +100,7 @@ class CsvLog:
     def write(self, channel, joint, position, temp=None):
         now = time.monotonic()
         value = "" if position is None else f"{position:.6f}"
-        temp_text = f"{temp:.1f}" if isinstance(temp, float) else ""
+        temp_text = "" if temp is None else f"{temp:.1f}"
         with self.lock:
             self.writer.writerow((f"{now - self.start:.6f}", f"{time.time():.6f}", channel,
                                   joint.motor_id, joint.hardware_name, value, temp_text))
@@ -110,15 +118,10 @@ def format_position(position):
 
 
 def format_temp(temp):
-    if temp == UNSUPPORTED:
-        return "n/a"
-    if temp is None:
-        return "-"
-    return f"{temp:.1f} C"
+    return "-" if temp is None else f"{temp:.1f} C"
 
 
 def channel_lines(channel, joints, positions, error=None, rate=None, failure=None, temps=None):
-    temps = temps or {}
     title = f"[{channel}] {', '.join(channel_groups(channel)) or 'no mapped group'}"
     if rate is not None:
         title += f"   {rate:6.1f} Hz"
@@ -128,12 +131,15 @@ def channel_lines(channel, joints, positions, error=None, rate=None, failure=Non
         lines.append(f"  -> {error.hint}")
     if failure is not None:
         lines.append(f"  CAN error: {failure}")
-    lines.append(f"  {'ID':>3}  {'joint':<20}  {'group':<9}  {'model':<5}  {'position':>28}  {'temp':>7}")
+    lines.append(f"  {'ID':>3}  {'joint':<20}  {'group':<9}  {'model':<5}  {'position':>28}"
+                 + ("" if temps is None else f"  {'temp':>7}"))
     for joint in joints:
         position = None if error is not None else positions.get(joint.motor_id)
-        temp = None if error is not None else temps.get(joint.motor_id)
-        lines.append(f"  {joint.motor_id:>3}  {joint.hardware_name:<20}  {joint.group:<9}  "
-                     f"{joint.motor_model:<5}  {format_position(position):>28}  {format_temp(temp):>7}")
+        line = (f"  {joint.motor_id:>3}  {joint.hardware_name:<20}  {joint.group:<9}  "
+                f"{joint.motor_model:<5}  {format_position(position):>28}")
+        if temps is not None:
+            line += f"  {format_temp(None if error is not None else temps.get(joint.motor_id)):>7}"
+        lines.append(line)
     return lines
 
 
@@ -141,7 +147,6 @@ def read_once(channels, interface, host_id, timeout, log=None):
     missing = 0
     for channel, joints in channels.items():
         positions = {}
-        temps = {}
         error = None
         failure = None
         try:
@@ -152,21 +157,19 @@ def read_once(channels, interface, host_id, timeout, log=None):
             try:
                 for joint in joints:
                     positions[joint.motor_id] = read_mech_position(bus, host_id, joint.motor_id, timeout)
-                    if positions[joint.motor_id] is not None:
-                        temps[joint.motor_id] = read_motor_temp(bus, host_id, joint.motor_id, timeout)
                     if log is not None:
-                        log.write(channel, joint, positions[joint.motor_id], temps.get(joint.motor_id))
+                        log.write(channel, joint, positions[joint.motor_id])
             except (can.CanError, OSError) as exc:
                 failure = exc
             finally:
                 bus.shutdown()
         missing += sum(1 for joint in joints if positions.get(joint.motor_id) is None)
-        print("\n".join(channel_lines(channel, joints, positions, error, failure=failure, temps=temps)))
+        print("\n".join(channel_lines(channel, joints, positions, error, failure=failure)))
         print()
     return missing
 
 
-def poll_worker(channel, joints, interface, host_id, timeout, shared, stop, log):
+def poll_worker(channel, joints, interface, host_id, timeout, shared, stop, log, report=False):
     try:
         bus = open_bus(channel, interface)
     except BusOpenError as exc:
@@ -175,27 +178,20 @@ def poll_worker(channel, joints, interface, host_id, timeout, shared, stop, log)
         return
 
     t0, count = time.monotonic(), 0
-    temp_due = {joint.motor_id: 0.0 for joint in joints}
-    temp_misses = {joint.motor_id: 0 for joint in joints}
+    temps = {joint.motor_id: None for joint in joints} if report else None
     try:
+        if report:
+            for joint in joints:
+                set_active_report(bus, host_id, joint.motor_id, True)
         while not stop.is_set():
             for joint in joints:
-                position = read_mech_position(bus, host_id, joint.motor_id, timeout=timeout)
-                temp = None
-                mid = joint.motor_id
-                if position is not None and temp_misses[mid] < TEMP_MISS_LIMIT and time.monotonic() >= temp_due[mid]:
-                    temp = read_motor_temp(bus, host_id, mid, timeout=timeout)
-                    temp_due[mid] = time.monotonic() + TEMP_PERIOD
-                    temp_misses[mid] = 0 if temp is not None else temp_misses[mid] + 1
-                    with shared["lock"]:
-                        if temp is not None:
-                            shared["temps"][mid] = temp
-                        elif temp_misses[mid] >= TEMP_MISS_LIMIT:
-                            shared["temps"][mid] = UNSUPPORTED
+                position = read_mech_position(bus, host_id, joint.motor_id, timeout=timeout, temps=temps)
                 if log is not None:
-                    log.write(channel, joint, position, temp)
+                    log.write(channel, joint, position, None if temps is None else temps[joint.motor_id])
                 with shared["lock"]:
                     shared["positions"][joint.motor_id] = position
+                    if temps is not None:
+                        shared["temps"].update(temps)
             count += 1
             now = time.monotonic()
             if now - t0 >= 0.5:
@@ -209,16 +205,24 @@ def poll_worker(channel, joints, interface, host_id, timeout, shared, stop, log)
             for joint in joints:
                 shared["positions"][joint.motor_id] = None
     finally:
+        if report:
+            for _ in range(REPORT_REPEATS):
+                for joint in joints:
+                    try:
+                        set_active_report(bus, host_id, joint.motor_id, False)
+                    except (can.CanError, OSError):
+                        pass
+                time.sleep(0.01)
         bus.shutdown()
 
 
-def watch(channels, interface, host_id, timeout, hz, duration, header, log=None, out=sys.stdout):
+def watch(channels, interface, host_id, timeout, hz, duration, header, log=None, out=sys.stdout, report=False):
     shared = {"lock": threading.Lock(), "positions": {}, "temps": {}, "rates": {}, "errors": {}, "notes": [],
               "dead": set()}
     stop = threading.Event()
     threads = [
         threading.Thread(target=poll_worker,
-                         args=(channel, joints, interface, host_id, timeout, shared, stop, log),
+                         args=(channel, joints, interface, host_id, timeout, shared, stop, log, report),
                          daemon=True)
         for channel, joints in channels.items()
     ]
@@ -230,7 +234,7 @@ def watch(channels, interface, host_id, timeout, hz, duration, header, log=None,
         while True:
             with shared["lock"]:
                 positions = dict(shared["positions"])
-                temps = dict(shared["temps"])
+                temps = dict(shared["temps"]) if report else None
                 rates = dict(shared["rates"])
                 errors = dict(shared["errors"])
                 notes = list(shared["notes"])
@@ -285,8 +289,7 @@ def non_negative(value):
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        description="Print the mechanical joint angle and the motor temperature (0x3006, where the motor answers "
-                    "it) of RoboNex motors (read-only; never enables a motor).")
+        description="Print the mechanical joint angle of RoboNex motors (read-only; never enables a motor).")
     parser.add_argument("--ids", nargs="+", default=None, metavar="SEL",
                         help=f"Motors to read: {SELECTOR_HELP} (default: every motor of the robot)")
     parser.add_argument("--can", default=None, metavar="CH",
@@ -296,6 +299,10 @@ def build_parser():
                         help="Screen refresh rate in --watch mode (default 10); motors are polled as fast as the bus allows")
     parser.add_argument("--duration", type=non_negative, default=0.0,
                         help="Stop --watch after this many seconds (default 0 = until Ctrl-C)")
+    parser.add_argument("--temp", action="store_true",
+                        help="With --watch: also show the motor temperature. Turns on the motors' active reporting "
+                             "(type 0x18, type-0x02 frames every 10 ms) for the run and turns it off at the end; "
+                             "no motor is enabled")
     parser.add_argument("--csv", default=None, metavar="PATH",
                         help="Write every reading to a new CSV file, one timestamped row each: " + ", ".join(CSV_FIELDS))
     parser.set_defaults(interface=DEFAULT_INTERFACE, host_id=HOST_ID, timeout=None)
@@ -308,6 +315,8 @@ def main(argv=None):
     timeout = args.timeout
     if timeout is None:
         timeout = WATCH_TIMEOUT if args.watch else ONESHOT_TIMEOUT
+    if args.temp and not args.watch:
+        parser.error("--temp needs --watch")
     try:
         channels = select_channels(args)
     except SelectionError as exc:
@@ -317,7 +326,8 @@ def main(argv=None):
     log = CsvLog(args.csv) if args.csv else None
     try:
         if args.watch:
-            failed = watch(channels, args.interface, args.host_id, timeout, args.hz, args.duration, header, log)
+            failed = watch(channels, args.interface, args.host_id, timeout, args.hz, args.duration, header, log,
+                           report=args.temp)
             if failed:
                 print("ERROR: a CAN channel failed to open or stopped answering; see the notes above.")
             return 1 if failed else 0
