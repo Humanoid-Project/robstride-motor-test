@@ -30,11 +30,11 @@ CI_PERCENTILES = (0.5, 99.5)
 SCALE_CHECK_RAD = 0.05
 SCALE_TOLERANCE = 0.1
 TURN_TOLERANCE_RAD = 0.05
-VERDICT_LOW = "500/5"
-VERDICT_HIGH = "5000/100"
+VERDICT_LOW = "as encoded"
+VERDICT_HIGH = "10x kp / 20x kd"
 VERDICT_NONE = "inconclusive"
 UNRESOLVED = "unresolved"
-KD_TEXT = {VERDICT_LOW: "~1 (0-5)", VERDICT_HIGH: "~20 (0-100)", VERDICT_NONE: "outside both bands",
+KD_TEXT = {VERDICT_LOW: "~1 (as encoded)", VERDICT_HIGH: "~20 (20x the encoded range)", VERDICT_NONE: "outside both bands",
            UNRESOLVED: "unresolved"}
 
 
@@ -223,8 +223,8 @@ def report_kd_hand(path):
     print(f"Hand motion: {r['n']} rows, speed rms {r['vel_rms']:.2f} rad/s")
     if r["kd_ratio"] is not None:
         print(f"  type-0x02 torque: kd_eff/kd_cmd {r['kd_ratio']:.2f} 99% {ci_text(r['kd_ci'])} (R^2 {r['r2']:.3f})")
-    print(f"Bands on |ratio| (whole 99 % interval inside): kd {KD_LOW_BAND[0]:g}-{KD_LOW_BAND[1]:g} -> 0-5, "
-          f"{KD_HIGH_BAND[0]:g}-{KD_HIGH_BAND[1]:g} -> 0-100")
+    print(f"Bands on |ratio| (whole 99 % interval inside): kd {KD_LOW_BAND[0]:g}-{KD_LOW_BAND[1]:g} -> as encoded, "
+          f"{KD_HIGH_BAND[0]:g}-{KD_HIGH_BAND[1]:g} -> 20x the encoded range")
     print(f"KD VERDICT: {KD_TEXT[r['verdict']]}" + (f" ({r['note']})" if r["note"] else ""))
     return 0
 

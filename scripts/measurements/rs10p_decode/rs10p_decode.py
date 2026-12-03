@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Find which MIT kp/kd decode range one RS10P on the bench uses (0-500 / 0-5 or 0-5000 / 0-100).
+"""Check that one RS10P decodes the MIT kp/kd fields with the range the SDK encodes them with.
 
-The frames encode kp/kd with the 500 / 5 range at fixed low gains. With the flange near zero the motor runs a baseline
+The frames encode kp/kd with the SDK's RS10P range at fixed low gains. With the flange near zero the motor runs a baseline
 (kp 0, kd 0), a hold at the start position and four 0.1 rad target steps, while type-0x02 feedback and the q-axis
 current (iqf, 0x701A) are logged to CSV at 100 Hz. analyze_rs10p_decode.py fits the effective kp from the reported
-torque and from iq * Kt: about 1x the command means 500 / 5, about 10x means 5000 / 100. The run stops on torque,
+torque and from iq * Kt: about 1x the command means the motor uses the SDK range, about 10x a ten times wider one. The run stops on torque,
 speed, travel, temperature, fault, mode, feedback timeout, total time, Ctrl-C or SIGTERM/SIGHUP. Only IDs 17 and 22
 are accepted, on a loose motor with nothing attached.
 """
@@ -32,8 +32,12 @@ from robonex_sdk_py.robstride.protocol import (
 
 MODEL = "rs10p"
 ALLOWED_IDS = (17, 22)
-ENCODE_KP_MAX = 500.0
-ENCODE_KD_MAX = 5.0
+ENCODE_KP_MAX = SPECS[MODEL].kp_max
+ENCODE_KD_MAX = SPECS[MODEL].kd_max
+HOLD_KP = 1e-4 * ENCODE_KP_MAX
+HOLD_KD = 2e-3 * ENCODE_KD_MAX
+STEP_KP = 1e-3 * ENCODE_KP_MAX
+STEP_KD = 4e-3 * ENCODE_KD_MAX
 CYCLE_HZ = 100.0
 IQF_INDEX = 0x701A
 KT_NM_PER_ARMS = 3.73
@@ -54,15 +58,15 @@ STEP_RAD = 0.1
 CLEANUP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 PHASES = (
     ("baseline", 1.0, 0.0, 0.0, 0.0),
-    ("hold", 1.0, 0.05, 0.01, 0.0),
-    ("step_up", 1.5, 0.5, 0.02, STEP_RAD),
-    ("step_back", 1.5, 0.5, 0.02, 0.0),
-    ("step_down", 1.5, 0.5, 0.02, -STEP_RAD),
-    ("step_return", 1.5, 0.5, 0.02, 0.0),
+    ("hold", 1.0, HOLD_KP, HOLD_KD, 0.0),
+    ("step_up", 1.5, STEP_KP, STEP_KD, STEP_RAD),
+    ("step_back", 1.5, STEP_KP, STEP_KD, 0.0),
+    ("step_down", 1.5, STEP_KP, STEP_KD, -STEP_RAD),
+    ("step_return", 1.5, STEP_KP, STEP_KD, 0.0),
 )
 KD_HAND_PHASES = (
     ("baseline", 1.0, 0.0, 0.0, 0.0),
-    ("kd_hand", 8.0, 0.0, 0.02, 0.0),
+    ("kd_hand", 8.0, 0.0, STEP_KD, 0.0),
 )
 FAULT_NAMES = ("undervoltage", "overcurrent", "overtemperature", "magnetic encoder fault", "stall overload",
                "uncalibrated")
@@ -187,7 +191,7 @@ def parse_args(argv=None):
     p.add_argument("--ambient-c", type=finite_float, default=None,
                    help=f"Room temperature in deg C; warns when the motor differs by more than {AMBIENT_WARN_C:g}")
     p.add_argument("--kd-hand", action="store_true",
-                   help="kd-only run: 1 s baseline, then 8 s at kp 0 / kd 0.02 while you swing the joint by hand "
+                   help=f"kd-only run: 1 s baseline, then 8 s at kp 0 / kd {STEP_KD:g} while you swing the joint by hand "
                         "(about 0.5 to 1.5 rad/s); the motor only damps")
     p.set_defaults(interface=DEFAULT_INTERFACE, host_id=HOST_ID)
     args = p.parse_args(argv)
@@ -208,7 +212,7 @@ def argument_problems(args):
 
 def confirm(args):
     print(f"Motor: ID {args.motor_id}, RS10P, {args.channel}, on the bench with the flange free and nothing attached")
-    print("Frames: kp/kd encoded with the 0-500 / 0-5 range; "
+    print(f"Frames: kp/kd encoded with the SDK range 0-{ENCODE_KP_MAX:g} / 0-{ENCODE_KD_MAX:g}; "
           + "; ".join(f"{name} {dur:g} s kp {kp:g} kd {kd:g} target start{off:+g} rad"
                       for name, dur, kp, kd, off in args.phases))
     if args.kd_hand:

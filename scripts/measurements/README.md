@@ -190,7 +190,7 @@ kp is the position gain the joint actually honours, as a fraction of the value c
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
 | - | `--motor-id` | `Required` | Select the motor |
-| - | `--kp` | `Required` | Set the position gain to command; at most the model's frame range (500, RS03 5000), and kp x max offset at most its peak torque |
+| - | `--kp` | `Required` | Set the position gain to command; at most the model's frame range (500, RS03 / RS10P 5000), and kp x max offset at most its peak torque |
 | - | `--offsets-deg` | `-6 -4 -2 2 4 6` | Set step offsets from the reference, in degrees |
 | - | `--repeats` | `2` | Set repeats per offset |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
@@ -223,8 +223,8 @@ velocity target is stepped, so the joint shifts by kd * vel_target / kp without 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
 | - | `--motor-id` | `Required` | Select the motor |
-| - | `--kp` | `Required` | Set the position gain to hold with; at most the model's frame range (500, RS03 5000) |
-| - | `--kd` | `Required` | Set the velocity gain to command; at most the model's frame range (5, RS03 100) |
+| - | `--kp` | `Required` | Set the position gain to hold with; at most the model's frame range (500, RS03 / RS10P 5000) |
+| - | `--kd` | `Required` | Set the velocity gain to command; at most the model's frame range (5, RS03 / RS10P 100) |
 | - | `--vel-targets` | `-1.0 -0.5 0.5 1.0` | Set velocity targets in rad/s; within the model's speed range, and kd × \|v\| at most its peak torque |
 | - | `--repeats` | `2` | Set repeats per target |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
@@ -518,7 +518,7 @@ python3 scripts/measurements/thermal/analyze_thermal.py "scripts/measurements/th
 
 ## rs10p_decode
 
-`rs10p_decode.py` runs one loose RS10P on the bench (IDs `17`, `22` only, flange within ±0.2 rad of zero) with fixed gains encoded in the 0-500 / 0-5 range: baseline kp 0, hold kp 0.05 / kd 0.01, then target steps +0.1, 0, −0.1, 0 rad at kp 0.5 / kd 0.02 (about 8 s), logging type `0x02` feedback and iqf (0x701A) to `rs10p_decode/data/id<N>_rs10p_<timestamp>.csv`. It stops on |torque| > 1 N·m, |speed| > 3 rad/s, travel > 0.4 rad, 45 °C, any fault flag, mode change, 0.1 s without feedback, 15 s, Ctrl-C or SIGTERM/SIGHUP, with a 200 ms CAN watchdog. It refuses a nonzero 0x3022 fault word and logs the 0x7019 position next to the type `0x02` position at the start and the end (compared only). `analyze_rs10p_decode.py` names the decode range from the effective kp: about 1x is `500/5`, about 10x is `5000/100`, accepted only when the whole 99 % block-bootstrap interval of |kp_eff / kp_cmd| lies in the band; it prints a separate `KD:` line and flags a 0x7019 / type `0x02` position-scale mismatch.
+`rs10p_decode.py` runs one loose RS10P on the bench (IDs `17`, `22` only, flange within ±0.2 rad of zero) with fixed gains encoded in the SDK's RS10P range (0-5000 / 0-100): baseline kp 0, hold kp 0.5 / kd 0.2, then target steps +0.1, 0, −0.1, 0 rad at kp 5 / kd 0.4 (about 8 s), logging type `0x02` feedback and iqf (0x701A) to `rs10p_decode/data/id<N>_rs10p_<timestamp>.csv`. It stops on |torque| > 1 N·m, |speed| > 3 rad/s, travel > 0.4 rad, 45 °C, any fault flag, mode change, 0.1 s without feedback, 15 s, Ctrl-C or SIGTERM/SIGHUP, with a 200 ms CAN watchdog. It refuses a nonzero 0x3022 fault word and logs the 0x7019 position next to the type `0x02` position at the start and the end (compared only). `analyze_rs10p_decode.py` names the decode range from the effective kp: about 1x is `as encoded` (the motor uses the SDK range), about 10x is `10x kp / 20x kd`, accepted only when the whole 99 % block-bootstrap interval of |kp_eff / kp_cmd| lies in the band; it prints a separate `KD:` line and flags a 0x7019 / type `0x02` position-scale mismatch.
 
 ### `rs10p_decode.py`
 
@@ -528,7 +528,7 @@ python3 scripts/measurements/thermal/analyze_thermal.py "scripts/measurements/th
 | - | `--model` | `Required` | Must be `rs10p` |
 | - | `--channel` | Bus map | CAN channel of the bench adapter |
 | - | `--ambient-c` | `-` | Room temperature in °C; warns when the motor differs by more than 3 °C |
-| - | `--kd-hand` | Off | kd-only run: 1 s baseline, then 8 s at kp 0 / kd 0.02 while the joint is swung by hand (0.5 to 1.5 rad/s) |
+| - | `--kd-hand` | Off | kd-only run: 1 s baseline, then 8 s at kp 0 / kd 0.4 while the joint is swung by hand (0.5 to 1.5 rad/s) |
 
 ```bash
 # Example
