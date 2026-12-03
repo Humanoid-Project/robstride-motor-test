@@ -13,6 +13,9 @@ import sys
 import numpy as np
 
 
+SETTLED_WINDOW_S = 0.5
+
+
 def load(path):
     header, rows, columns = {}, [], None
     for row in csv.reader(open(path)):
@@ -44,6 +47,16 @@ def main():
     if missing:
         print(f"ERROR: Missing columns: {', '.join(missing)}")
         return 1
+    if "t_s" in columns and "vel_cmd_now" in columns:
+        t_s, rep_all, vt_all = (a[:, columns.index(name)] for name in ("t_s", "repeat", "vel_target"))
+        settled = a[:, columns.index("vel_cmd_now")] == vt_all
+        for r, v in {(r, v) for r, v in zip(rep_all, vt_all)}:
+            hold = (rep_all == r) & (vt_all == v)
+            settled &= ~hold | (t_s >= t_s[hold].max() - SETTLED_WINDOW_S)
+        if not settled.all():
+            print(f"Using the last {SETTLED_WINDOW_S} s of each hold: {int(settled.sum())} of {len(a)} rows "
+                  "(ramp and transient rows dropped)")
+            a = a[settled]
     rep, vt, pt, pos, vel, tq, temp = (a[:, columns.index(name)] for name in names)
     kp_cmd = float(h.get("commanded_kp", "nan"))
     kd_cmd = float(h.get("commanded_kd", "nan"))
@@ -73,11 +86,8 @@ def main():
     choices = [("commanded", kp_cmd)]
     if len(sys.argv) > 2:
         choices.append(("measured (argv[2])", float(sys.argv[2])))
-    kd_fit = None
     for label, kp_used in choices:
         kd_per = (tq - kp_used * e) / dv
-        if kd_fit is None:
-            kd_fit, kd_sd = kd_per.mean(), kd_per.std()
         print(f"  kp {kp_used:7.2f} ({label:<18}) -> kd {kd_per.mean():6.3f} +- {kd_per.std():.3f}"
               f"   ratio {kd_per.mean()/kd_cmd:5.2f}")
     kp_used = choices[-1][1]
@@ -91,7 +101,6 @@ def main():
 
     # A small |vel_t| puts a near-zero denominator under (tau - kp*e), so one weak target can
     # dominate the spread. ID 5 read sd 2.745 against 0.24-0.52 elsewhere for exactly this.
-    snr = np.abs(vt).min() * kd_cmd / max(noise * kd_cmd, 1e-9)
     if np.abs(vt).min() < 4.0 * noise:
         print(f"WARNING: The smallest velocity target ({np.abs(vt).min():.2f}) is within "
               f"{np.abs(vt).min()/noise:.1f}x the velocity noise ({noise:.3f}) and inflates the spread; "

@@ -20,10 +20,11 @@ from common import (
     shutdown_motor,
     resolve_model,
     HOST_ID, DEFAULT_INTERFACE, SPECS,
-    RUN_MODE_INDEX, RUN_MODE_OPERATION, MECH_POS_INDEX, FAULT_STA_INDEX,
+    RUN_MODE_INDEX, RUN_MODE_OPERATION, MODE_RUNNING, run_mode_problem, MECH_POS_INDEX, FAULT_STA_INDEX,
+    return_to_position,
     Motor, channel_for_id, fault_word_text, active_brake,
     validate_args, report_invalid_args,
-    JOINT_LIMITS_RAD, DEFAULT_LIMIT_MARGIN_RAD, joint_limit_for, exceeds_stop_limit,
+    DEFAULT_LIMIT_MARGIN_RAD, joint_limit_for, exceeds_stop_limit,
     add_can_timeout_option, can_timeout_problem, arm_can_watchdog, install_stop_signals,
     outside_position_domain, POSITION_DOMAIN_RAD as POSITION_DOMAIN_LIMIT,
 )
@@ -66,7 +67,7 @@ def parse_args():
         interface=DEFAULT_INTERFACE, host_id=HOST_ID,
         kd=2.0, ramp_time=0.5,
         limit_margin=DEFAULT_LIMIT_MARGIN_RAD,
-        feedback_timeout=0.3, out=None,
+        feedback_timeout=0.3,
     )
     return resolve_model(p, p.parse_args())
 
@@ -77,18 +78,14 @@ def confirm(args, model):
     if args.ignore_joint_limit:
         print("WARNING: Joint-limit checks are disabled. Use only with an unloaded output.")
     else:
-        lo, hi = JOINT_LIMITS_RAD.get(args.motor_id, (None, None))
-        if lo is None:
-            print(f"ERROR: No joint limit is defined for motor ID {args.motor_id}.")
-        else:
-            lo_m, hi_m = joint_limit_for(args.motor_id, args.limit_margin)
-            print(f"Joint limit: {math.degrees(lo_m):+.1f} to {math.degrees(hi_m):+.1f} deg")
-            worst_travel = max(abs(speed) for speed in args.speeds) * (0.5 * args.ramp_time + args.hold_time)
-            usable_range = hi_m - lo_m
-            print(f"Maximum planned travel: {math.degrees(worst_travel):.1f} deg "
-                  f"({100*worst_travel/usable_range:.0f}% of usable range)")
-            if worst_travel > usable_range:
-                print("WARNING: Planned travel exceeds the usable joint range.")
+        lo_m, hi_m = joint_limit_for(args.motor_id, args.limit_margin)
+        print(f"Joint limit: {math.degrees(lo_m):+.1f} to {math.degrees(hi_m):+.1f} deg")
+        worst_travel = max(planned_travel(speed, args) for speed in args.speeds)
+        usable_range = hi_m - lo_m
+        print(f"Maximum planned travel: {math.degrees(worst_travel):.1f} deg "
+              f"({100*worst_travel/usable_range:.0f}% of usable range)")
+        if worst_travel > usable_range:
+            print("WARNING: Planned travel exceeds the usable joint range.")
     print("WARNING: Verify zero calibration, secure the robot, and prepare the E-stop.")
     if not sys.stdin.isatty():
         print("ERROR: Run this command in an interactive terminal.")
@@ -101,8 +98,11 @@ def confirm(args, model):
     return True
 
 
-def ramp_to_speed(motor, target_speed, kd, pos_ref, args, label, start_speed=0.0):
+def planned_travel(speed, args):
+    return abs(speed) * (args.ramp_time + args.hold_time)
 
+
+def ramp_to_speed(motor, target_speed, kd, pos_ref, args, label, start_speed=0.0):
     start = time.monotonic()
     deadline = start + args.ramp_time
     last_pos, last_vel = pos_ref, 0.0
@@ -126,11 +126,13 @@ def ramp_to_speed(motor, target_speed, kd, pos_ref, args, label, start_speed=0.0
             if outside_position_domain(pos):
                 print()
                 return False, last_pos, last_vel, "position_domain"
-            if pos_ref is not None and abs(pos - pos_ref) >= args.max_turns * 2.0 * math.pi:
+            if motor.last_mode_status != MODE_RUNNING:
+                print()
+                return False, last_pos, last_vel, "left_run_mode"
+            if abs(pos - pos_ref) >= args.max_turns * 2.0 * math.pi:
                 print()
                 return False, last_pos, last_vel, "max_turns"
-            if (not args.ignore_joint_limit and target_speed != 0.0
-                    and exceeds_stop_limit(pos, args.motor_id, args.limit_margin)):
+            if not args.ignore_joint_limit and exceeds_stop_limit(pos, args.motor_id, args.limit_margin):
                 print()
                 print(f"[{label}] Joint limit reached at {pos:+.4f} rad ({math.degrees(pos):+.1f} deg).")
                 return False, last_pos, last_vel, "joint_limit"
@@ -141,35 +143,6 @@ def ramp_to_speed(motor, target_speed, kd, pos_ref, args, label, start_speed=0.0
             last_print = now
     print()
     return True, last_pos, last_vel, "ok"
-
-
-def return_to_zero(motor, timeout=2.5, kp=15.0, kd=3.0, pos_tol=0.02, max_speed=0.4):
-    fb = None
-    for _ in range(3):
-        motor.control(pos=0.0, vel=0.0, kp=0.0, kd=kd, torque=0.0)
-        fb = motor.poll_feedback(timeout=0.1)
-        if fb is not None:
-            break
-    if fb is None:
-        return None
-    _, start_pos, _, _, _, _ = fb
-    ramp_time = max(0.5, abs(start_pos) / max_speed)
-    deadline = time.monotonic() + max(timeout, ramp_time + 0.5)
-    ramp_start = time.monotonic()
-    last_pos = start_pos
-    while time.monotonic() < deadline:
-        progress = min(1.0, (time.monotonic() - ramp_start) / ramp_time)
-        smooth = progress * progress * (3.0 - 2.0 * progress)
-        target = start_pos * (1.0 - smooth)
-        motor.control(pos=target, vel=0.0, kp=kp, kd=kd, torque=0.0)
-        fb = motor.poll_feedback(timeout=0.05)
-        if fb is None:
-            continue
-        _, pos, vel, tq, temp, fault = fb
-        last_pos = pos
-        if progress >= 1.0 and abs(pos) <= pos_tol and abs(vel) < 0.05:
-            break
-    return last_pos
 
 
 def run_hold(motor, target_speed, kd, pos_ref, args):
@@ -193,6 +166,9 @@ def run_hold(motor, target_speed, kd, pos_ref, args):
         last_ok = time.monotonic()
         t_recv, pos, vel, tq, temp, fault = fb
         rows.append((t_recv - t0, pos, vel, tq, temp, fault))
+        if motor.last_mode_status != MODE_RUNNING:
+            stop_reason = "left_run_mode"
+            break
         if outside_position_domain(pos):
             stop_reason = "position_domain"
             break
@@ -258,16 +234,17 @@ def capture_once(args, speed, run_index):
         if pos_ref is None:
             print("ERROR: No type 0x02 feedback; safety reference unavailable.")
             return 1, None, "no_realtime_feedback"
+        problem = run_mode_problem(
+            motor, lambda: motor.control(pos=0.0, vel=0.0, kp=0.0, kd=0.0, torque=0.0))
+        if problem:
+            print(f"ERROR: {problem}; nothing was measured.")
+            return 1, None, "not_running"
         if abs(pos_ref) + args.max_turns * 2.0 * math.pi >= POSITION_DOMAIN_LIMIT:
             print(f"ERROR: Start {pos_ref:+.3f} rad plus {args.max_turns} turns would leave the "
                   f"+-{POSITION_DOMAIN_LIMIT:.2f} rad feedback range; turn the output nearer 0 or lower --max-turns.")
             return 1, None, "position_domain"
 
         if not args.ignore_joint_limit:
-            lo, hi = JOINT_LIMITS_RAD.get(args.motor_id, (None, None))
-            if lo is None:
-                print(f"ERROR: No joint limit is defined for motor ID {args.motor_id}.")
-                return 1, None, "missing_joint_limit"
             if exceeds_stop_limit(pos_ref, args.motor_id, args.limit_margin):
                 print(f"ERROR: Position {pos_ref:+.4f} rad ({math.degrees(pos_ref):+.1f} deg) is outside the joint limit.")
                 motor.stop()
@@ -275,6 +252,11 @@ def capture_once(args, speed, run_index):
             lo_m, hi_m = joint_limit_for(args.motor_id, args.limit_margin)
             room = (hi_m - pos_ref) if args.speed > 0 else (pos_ref - lo_m)
             print(f"Available travel: {math.degrees(room):.1f} deg")
+            if planned_travel(args.speed, args) > room:
+                print(f"ERROR: The run needs {math.degrees(planned_travel(args.speed, args)):.1f} deg "
+                      "(ramp up, hold, ramp down); move the joint away from the limit, or lower the speed or --hold-time.")
+                motor.stop()
+                return 1, None, "travel_exceeds_room"
 
         ok, pos_now, vel_now, ramp_reason = ramp_to_speed(
             motor, args.speed, args.kd, pos_ref, args, "ramp-up")
@@ -285,14 +267,22 @@ def capture_once(args, speed, run_index):
             print(f"WARNING: Velocity {vel_now:+.3f} does not track target {args.speed:+.3f} rad/s.")
         print(f"Recording at pos={pos_now:+.4f} rad, vel={vel_now:+.3f} rad/s")
 
+        started_at = datetime.now().isoformat(timespec="seconds")
         rows, stop_reason = run_hold(motor, args.speed, args.kd, pos_ref, args)
 
-        ramp_to_speed(motor, 0.0, args.kd, None, args, "ramp-down", start_speed=args.speed)
-        final_pos = return_to_zero(motor)
-        if final_pos is None:
-            print("WARNING: Return position unknown (no feedback).")
+        if stop_reason == "hold_time":
+            ok, _, _, ramp_reason = ramp_to_speed(motor, 0.0, args.kd, pos_ref, args, "ramp-down",
+                                                   start_speed=args.speed)
+            if not ok:
+                print(f"Ramp-down stopped ({ramp_reason}); braking only, no return move.")
+            else:
+                final_pos = return_to_position(motor, pos_ref)
+                if final_pos is None:
+                    print("WARNING: Return position unknown (no feedback).")
+                else:
+                    print(f"Returned to {final_pos:+.4f} rad (start {pos_ref:+.4f} rad)")
         else:
-            print(f"Returned to {final_pos:+.4f} rad ({math.degrees(final_pos):+.2f} deg)")
+            print(f"Stopped early ({stop_reason}); braking only, no return move.")
     except KeyboardInterrupt:
         print("\nInterrupted.")
         stop_reason = "keyboard_interrupt"
@@ -325,7 +315,7 @@ def capture_once(args, speed, run_index):
         "host_id": f"0x{args.host_id:02X}",
         "speed_cmd_rad_s": f"{args.speed:.4f}",
         "kd": f"{args.kd:.2f}",
-        "started_at": datetime.now().isoformat(timespec="seconds"),
+        "started_at": started_at,
         "stop_reason": stop_reason,
         "samples": len(rows),
         "duration_s": f"{duration:.4f}",
@@ -354,9 +344,6 @@ def main():
         args.speed = speed
         if report_invalid_args(validate_args(args, args.model, ARG_CHECKS)):
             return 1
-    if args.kd > SPECS[args.model].kd_max:
-        print(f"ERROR: Internal kd {args.kd} exceeds the {args.model.upper()} limit.")
-        return 1
     if not confirm(args, args.model):
         return 1
 

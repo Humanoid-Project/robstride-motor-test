@@ -212,7 +212,7 @@ python3 scripts/measurements/kp/kp.py --motor-id 4 --model rs03 --kp 100
 
 ```bash
 # Example
-python3 scripts/measurements/kp/analyze_kp.py "scripts/measurements/kp/data/*.csv"
+python3 scripts/measurements/kp/analyze_kp.py scripts/measurements/kp/data/kp_id4_rs03_<time>.csv
 ```
 
 <br>
@@ -252,7 +252,10 @@ python3 scripts/measurements/kd/kd.py --motor-id 4 --model rs03 --kp 100 --kd 2.
 
 ```bash
 # Example
-python3 scripts/measurements/kd/analyze_kd.py "scripts/measurements/kd/data/*.csv"
+python3 scripts/measurements/kd/analyze_kd.py scripts/measurements/kd/data/kd_id4_rs03_<time>.csv
+
+# With the kp measured by kp.py
+python3 scripts/measurements/kd/analyze_kd.py scripts/measurements/kd/data/kd_id4_rs03_<time>.csv 98.7
 ```
 
 <br>

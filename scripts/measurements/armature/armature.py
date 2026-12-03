@@ -13,8 +13,8 @@ from common import (
     finite_float,
     shutdown_motor,
     resolve_model,
-    HOST_ID, DEFAULT_INTERFACE, SPECS, RATED_TORQUE, PEAK_TORQUE,
-    RUN_MODE_INDEX, RUN_MODE_OPERATION, MECH_POS_INDEX, FAULT_STA_INDEX,
+    HOST_ID, DEFAULT_INTERFACE, SPECS, RATED_TORQUE,
+    RUN_MODE_INDEX, RUN_MODE_OPERATION, MODE_RUNNING, MECH_POS_INDEX, FAULT_STA_INDEX,
     Motor, channel_for_id, fault_word_text, active_brake,
     validate_args, report_invalid_args,
     DEFAULT_LIMIT_MARGIN_RAD, exceeds_stop_limit,
@@ -27,7 +27,7 @@ ARG_CHECKS = [
     ("max-turns", "positive"), ("settle-pos-tol", "positive"),
     ("settle-time", "positive"), ("settle-timeout", "positive"),
     ("settle-max-vel", "speed"), ("feedback-timeout", "positive"),
-    ("poll-timeout", "positive"), ("rate", "nonneg"),
+    ("poll-timeout", "positive"),
 ]
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
@@ -60,7 +60,7 @@ def parse_args():
         max_time=2.0, max_turns=0.75,
         settle_pos_tol=0.01, settle_time=0.3, settle_timeout=5.0,
         settle_max_vel=3.0, feedback_timeout=0.3,
-        poll_timeout=0.03, rate=0.0, out=None,
+        poll_timeout=0.03,
         limit_margin=DEFAULT_LIMIT_MARGIN_RAD,
     )
     return resolve_model(p, p.parse_args())
@@ -76,9 +76,6 @@ def confirm(args, model):
     print("WARNING: Secure the unloaded motor to the bench before continuing.")
     if any(abs(torque) > rated for torque in args.torques):
         print(f"WARNING: A test torque exceeds the {rated} N*m rated torque.")
-    if any(abs(torque) > PEAK_TORQUE[model] for torque in args.torques):
-        print(f"ERROR: A test torque exceeds the {PEAK_TORQUE[model]} N*m peak torque.")
-        return False
     if not sys.stdin.isatty():
         print("ERROR: Run this command in an interactive terminal.")
         return False
@@ -90,12 +87,10 @@ def confirm(args, model):
     return True
 
 
-def wait_settled(motor, hold_pos, args):
-
+def wait_settled(motor, args):
     deadline = time.monotonic() + args.settle_timeout
     ref_pos = None
     ref_time = time.monotonic()
-    last_pos = hold_pos
     misses = 0
     last_print = 0.0
     while time.monotonic() < deadline:
@@ -107,7 +102,6 @@ def wait_settled(motor, hold_pos, args):
             status = f"No reply (miss {misses})"
         else:
             _, pos, vel, tq, temp, fault = fb
-            last_pos = pos
             if abs(vel) >= args.settle_max_vel:
                 print()
                 print(f"EMERGENCY STOP: |vel|={vel:+.3f} rad/s exceeds {args.settle_max_vel}.")
@@ -118,7 +112,7 @@ def wait_settled(motor, hold_pos, args):
                 ref_time = now
             elif now - ref_time >= args.settle_time:
                 print()
-                return last_pos
+                return pos
             status = (f"pos={pos:+.4f} rad  vel={vel:+.4f} rad/s  tq={tq:+.3f} N*m  "
                       f"fault={fault:02X}  settled={now - ref_time:4.2f}/{args.settle_time:.2f}s")
         if now - last_print >= 0.05:
@@ -132,10 +126,8 @@ def wait_settled(motor, hold_pos, args):
 
 def run_capture(motor, torque_cmd, pos_start, args):
     rows = []
-    misses = 0
     fault_count = 0
     t0 = time.monotonic()
-    period = (1.0 / args.rate) if args.rate > 0 else 0.0
     stop_reason = "max_time"
     last_ok = t0
     try:
@@ -148,7 +140,6 @@ def run_capture(motor, torque_cmd, pos_start, args):
             motor.control(pos=0.0, vel=0.0, kp=0.0, kd=0.0, torque=torque_cmd)
             fb = motor.poll_feedback(timeout=args.poll_timeout)
             if fb is None:
-                misses += 1
                 if time.monotonic() - last_ok > args.feedback_timeout:
                     stop_reason = "feedback_lost"
                     break
@@ -158,6 +149,9 @@ def run_capture(motor, torque_cmd, pos_start, args):
             rows.append((t_recv - t0, pos - pos_start, vel, tq, temp, fault))
             if fault:
                 fault_count += 1
+            if motor.last_mode_status != MODE_RUNNING:
+                stop_reason = "left_run_mode"
+                break
             if abs(vel) >= args.max_vel:
                 stop_reason = "max_vel"
                 break
@@ -171,10 +165,6 @@ def run_capture(motor, torque_cmd, pos_start, args):
             if abs(pos - pos_start) >= args.max_turns * 2.0 * math.pi:
                 stop_reason = "max_turns"
                 break
-            if period > 0:
-                sleep_left = period - (time.monotonic() - now)
-                if sleep_left > 0:
-                    time.sleep(sleep_left)
     except KeyboardInterrupt:
         stop_reason = "keyboard_interrupt"
     return rows, stop_reason, fault_count
@@ -220,11 +210,17 @@ def capture_once(args, torque, run_index):
         motor.enable()
         time.sleep(0.01)
 
-        pos_start = wait_settled(motor, initial_pos, args)
+        pos_start = wait_settled(motor, args)
         if pos_start is None:
             print("ERROR: The motor did not settle before the safety timeout.")
             motor.stop()
             return 1, None, "not_settled"
+        if motor.last_mode_status != MODE_RUNNING:
+            print(f"ERROR: The motor is not running after enable (mode {motor.last_mode_status}, "
+                  f"expected {MODE_RUNNING}); nothing was measured.")
+            motor.stop()
+            pos_start = None
+            return 1, None, "not_running"
         if not args.ignore_joint_limit and exceeds_stop_limit(pos_start, args.motor_id, args.limit_margin):
             print(f"ERROR: Start position {pos_start:+.4f} rad "
                   f"({math.degrees(pos_start):+.1f} deg) is outside the joint limit.")
@@ -236,6 +232,7 @@ def capture_once(args, torque, run_index):
             motor.stop()
             return 1, None, "position_domain"
         print(f"Settled at {pos_start:+.4f} rad; applying torque")
+        started_at = datetime.now().isoformat(timespec="seconds")
 
         rows, stop_reason, fault_count = run_capture(motor, args.torque, pos_start, args)
     except KeyboardInterrupt:
@@ -265,6 +262,8 @@ def capture_once(args, torque, run_index):
         print("WARNING: Fewer than 15 samples were recorded.")
     if stop_reason == "feedback_lost":
         print(f"ERROR: Feedback was lost for more than {args.feedback_timeout}s. Discard this result.")
+    if stop_reason == "left_run_mode":
+        print(f"ERROR: The motor left run mode (mode {motor.last_mode_status}). Discard this result.")
     if fault_count:
         print(f"WARNING: {fault_count}/{len(rows)} feedback frames reported a fault byte.")
 
@@ -279,7 +278,7 @@ def capture_once(args, torque, run_index):
         "channel": args.channel,
         "host_id": f"0x{args.host_id:02X}",
         "torque_cmd_Nm": f"{args.torque:.4f}",
-        "started_at": datetime.now().isoformat(timespec="seconds"),
+        "started_at": started_at,
         "stop_reason": stop_reason,
         "samples": len(rows),
         "duration_s": f"{duration:.4f}",

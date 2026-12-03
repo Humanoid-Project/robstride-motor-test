@@ -37,10 +37,10 @@ from common import (
     shutdown_motor,
     resolve_model,
     HOST_ID, DEFAULT_INTERFACE, SPECS,
-    RUN_MODE_INDEX, RUN_MODE_OPERATION, FAULT_STA_INDEX,
+    RUN_MODE_INDEX, RUN_MODE_OPERATION, MODE_RUNNING, run_mode_problem,
     Motor, channel_for_id, active_brake,
     validate_args, report_invalid_args,
-    JOINT_LIMITS_RAD, DEFAULT_LIMIT_MARGIN_RAD, joint_limit_for, exceeds_stop_limit,
+    DEFAULT_LIMIT_MARGIN_RAD, joint_limit_for, exceeds_stop_limit,
     PEAK_TORQUE, gain_problems,
     add_can_timeout_option, can_timeout_problem, arm_can_watchdog, install_stop_signals,
 )
@@ -131,6 +131,12 @@ def hold(motor, target, args, duration, collect, start=None):
             continue
         last_ok = now
         _, pos, vel, tq, temp, fault = fb
+        if motor.last_mode_status != MODE_RUNNING:
+            print()
+            return None, f"motor left run mode (mode {motor.last_mode_status})"
+        if fault:
+            print()
+            return None, f"fault flags 0x{int(fault):02X} in the feedback"
         if not args.ignore_joint_limit and exceeds_stop_limit(pos, args.motor_id, args.limit_margin):
             return None, "joint_limit"
         if collect and now >= sample_from and alpha >= 1.0:
@@ -163,6 +169,7 @@ def main():
     bus = can.interface.Bus(channel=args.channel, interface=args.interface)
     motor = Motor(bus, args.motor_id, SPECS[args.model], host_id=args.host_id)
     rows = []
+    status = 0
     try:
         motor.stop()
         time.sleep(0.02)
@@ -179,6 +186,11 @@ def main():
             return 1
         reference = fb[1]
         print(f"Reference position: {math.degrees(reference):+.2f} deg")
+        problem = run_mode_problem(
+            motor, lambda: motor.control(pos=reference, vel=0.0, kp=args.kp, kd=args.kd, torque=0.0))
+        if problem:
+            print(f"ERROR: {problem}; nothing was measured.")
+            return 1
         if not args.ignore_joint_limit:
             lo, hi = joint_limit_for(args.motor_id, args.limit_margin)
             bad = [o for o in args.offsets_deg
@@ -193,23 +205,26 @@ def main():
         print(f"Ramp rate {args.ramp_rate} rad/s: a {max(abs(o) for o in args.offsets_deg):.0f} deg "
               f"step takes {math.radians(max(abs(o) for o in args.offsets_deg))/args.ramp_rate:.2f} s")
 
-        for rep in range(args.repeats):
-            for off in args.offsets_deg:
-                target = reference + math.radians(off)
-                print(f"[rep {rep+1}/{args.repeats}] offset {off:+.1f} deg")
-                got, why = hold(motor, target, args, args.settle_time + args.sample_time,
-                                True, start=reference)
-                if got is None:
-                    print(f"  stopped: {why}")
-                    raise SystemExit(1)
-                for t, p, v, tq, temp in got:
-                    rows.append((rep, off, t, p, v, tq, temp))
-                back, why = hold(motor, reference, args, args.settle_time, False, start=target)
-                if back is None:
-                    print(f"  stopped on the way back: {why}")
-                    raise SystemExit(1)
+        plan = [(rep, off) for rep in range(args.repeats) for off in args.offsets_deg]
+        for rep, off in plan:
+            target = reference + math.radians(off)
+            print(f"[rep {rep+1}/{args.repeats}] offset {off:+.1f} deg")
+            got, why = hold(motor, target, args, args.settle_time + args.sample_time,
+                            True, start=reference)
+            if got is None:
+                print(f"  stopped: {why}")
+                status = 1
+                break
+            for t, p, v, tq, temp in got:
+                rows.append((rep, off, t, p, v, tq, temp))
+            back, why = hold(motor, reference, args, args.settle_time, False, start=target)
+            if back is None:
+                print(f"  stopped on the way back: {why}")
+                status = 1
+                break
     except KeyboardInterrupt:
         print("\nStop requested.")
+        status = 1
     finally:
         shutdown_motor(motor, bus, (active_brake,))
 
@@ -224,7 +239,7 @@ def main():
             w.writerows(rows)
         print(f"Saved: {out} ({len(rows)} samples)")
         print(f"Analyze: python3 {os.path.join(os.path.dirname(os.path.abspath(__file__)), 'analyze_kp.py')} {out}")
-    return 0
+    return status
 
 
 if __name__ == "__main__":

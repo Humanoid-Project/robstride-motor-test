@@ -21,7 +21,6 @@ from robonex_sdk_py.robstride.specs import MOTOR_SPECS, PEAK_TORQUE, RATED_TORQU
 from robonex_sdk_py.robstride.protocol import (
     COMM_PARAMETER_WRITE,
     DEFAULT_INTERFACE,
-    FAULT_BIT_NAMES,
     FAULT_STATUS_INDEX,
     HOST_ID,
     MECHANICAL_POSITION_INDEX,
@@ -44,6 +43,7 @@ CAN_TIMEOUT_COUNTS_PER_MS = 20
 DEFAULT_CAN_TIMEOUT_MS = 1000
 MAX_CAN_TIMEOUT_MS = 5000
 POSITION_DOMAIN_RAD = 4.0 * math.pi - 0.5
+MODE_RUNNING = 2
 
 
 def add_can_timeout_option(parser):
@@ -92,6 +92,15 @@ def disarm_can_watchdog(motor):
         target.can_watchdog_armed = False
     except Exception as error:
         print(f"CAN watchdog reset failed: {error} (it is not saved; a power cycle clears it)")
+
+
+def run_mode_problem(motor, send, timeout=0.3):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        send()
+        if motor.poll_feedback(timeout=0.02) is not None and motor.last_mode_status == MODE_RUNNING:
+            return None
+    return f"motor is not running after enable (mode {motor.last_mode_status}, expected {MODE_RUNNING})"
 
 
 def install_stop_signals():

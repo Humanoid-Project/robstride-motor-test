@@ -30,11 +30,9 @@ from common import (
     validate_args, report_invalid_args,
     DEFAULT_LIMIT_MARGIN_RAD, joint_limit_for, exceeds_stop_limit,
     add_can_timeout_option, can_timeout_problem, arm_can_watchdog, install_stop_signals,
-    gain_problems,
+    gain_problems, PEAK_TORQUE, MODE_RUNNING, run_mode_problem,
 )
 from robonex_sdk_py.robstride.motor import drain
-
-MODE_RUNNING = 2
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 ARG_CHECKS = [("kp", "positive"), ("kd", "positive"), ("settle-time", "positive"),
@@ -84,7 +82,7 @@ def confirm(args):
     return True
 
 
-def hold(motor, pos_target, vel_target, args, duration, collect):
+def hold(motor, pos_target, vel_target, args, duration, collect, vel_start=0.0):
     """Hold `pos_target` while ramping the velocity target in; sample once it is steady."""
     began = time.monotonic()
     end = began + duration
@@ -93,7 +91,7 @@ def hold(motor, pos_target, vel_target, args, duration, collect):
     rows = []
     while time.monotonic() < end:
         alpha = min((time.monotonic() - began) / args.ramp_time, 1.0)
-        vt = vel_target * alpha
+        vt = vel_start + (vel_target - vel_start) * alpha
         motor.control(pos=pos_target, vel=vt, kp=args.kp, kd=args.kd, torque=0.0)
         fb = motor.poll_feedback(timeout=0.05)
         now = time.monotonic()
@@ -106,6 +104,9 @@ def hold(motor, pos_target, vel_target, args, duration, collect):
         if motor.last_mode_status != MODE_RUNNING:
             print()
             return None, f"motor left run mode (mode {motor.last_mode_status})"
+        if fault:
+            print()
+            return None, f"fault flags 0x{int(fault):02X} in the feedback"
         if not args.ignore_joint_limit and exceeds_stop_limit(pos, args.motor_id, args.limit_margin):
             return None, "joint_limit"
         if collect and (args.sample_all or (now >= sample_from and alpha >= 1.0)):
@@ -125,6 +126,13 @@ def main():
     if problem:
         problems.append(problem)
     problems.extend(gain_problems(args, args.model))
+    fastest = max(abs(v) for v in args.vel_targets)
+    if fastest > SPECS[args.model].v_max:
+        problems.append(f"--vel-targets: |{fastest}| exceeds the {args.model.upper()} speed limit "
+                        f"{SPECS[args.model].v_max} rad/s")
+    if math.isfinite(args.kd) and args.kd * fastest > PEAK_TORQUE[args.model]:
+        problems.append(f"--kd x max|--vel-targets| = {args.kd * fastest:.2f} N*m exceeds the "
+                        f"{args.model.upper()} peak torque {PEAK_TORQUE[args.model]} N*m")
     if problems:
         report_invalid_args(problems)
         return 1
@@ -142,6 +150,7 @@ def main():
     bus = can.interface.Bus(channel=args.channel, interface=args.interface)
     motor = Motor(bus, args.motor_id, SPECS[args.model], host_id=args.host_id)
     rows = []
+    status = 0
     try:
         motor.stop()
         time.sleep(0.02)
@@ -163,14 +172,10 @@ def main():
             return 1
         reference = fb[1]
         print(f"Reference position: {math.degrees(reference):+.2f} deg")
-        deadline = time.monotonic() + 0.3
-        while time.monotonic() < deadline:
-            motor.control(pos=reference, vel=0.0, kp=args.kp, kd=args.kd, torque=0.0)
-            if motor.poll_feedback(timeout=0.02) is not None and motor.last_mode_status == MODE_RUNNING:
-                break
-        if motor.last_mode_status != MODE_RUNNING:
-            print(f"ERROR: motor is not running after enable (mode {motor.last_mode_status}, "
-                  f"expected {MODE_RUNNING}); nothing was measured.")
+        problem = run_mode_problem(
+            motor, lambda: motor.control(pos=reference, vel=0.0, kp=args.kp, kd=args.kd, torque=0.0))
+        if problem:
+            print(f"ERROR: {problem}; nothing was measured.")
             return 1
         if not args.ignore_joint_limit:
             lo, hi = joint_limit_for(args.motor_id, args.limit_margin)
@@ -203,22 +208,25 @@ def main():
                       "a span, not both signs.")
                 return 1
 
-        for rep in range(args.repeats):
-            for vt in args.vel_targets:
-                print(f"[rep {rep+1}/{args.repeats}] vel target {vt:+.2f} rad/s")
-                got, why = hold(motor, reference, vt, args,
-                                args.ramp_time + args.settle_time + args.sample_time, True)
-                if got is None:
-                    print(f"  stopped: {why}")
-                    raise SystemExit(1)
-                for t_s, vt_now, pt, v, p, vv, tq, temp, mode in got:
-                    rows.append((rep, vt, t_s, vt_now, pt, p, vv, tq, temp, mode))
-                back, why = hold(motor, reference, 0.0, args, args.ramp_time + 0.4, False)
-                if back is None:
-                    print(f"  stopped while returning: {why}")
-                    raise SystemExit(1)
+        plan = [(rep, vt) for rep in range(args.repeats) for vt in args.vel_targets]
+        for rep, vt in plan:
+            print(f"[rep {rep+1}/{args.repeats}] vel target {vt:+.2f} rad/s")
+            got, why = hold(motor, reference, vt, args,
+                            args.ramp_time + args.settle_time + args.sample_time, True)
+            if got is None:
+                print(f"  stopped: {why}")
+                status = 1
+                break
+            for t_s, vt_now, pt, v, p, vv, tq, temp, mode in got:
+                rows.append((rep, vt, t_s, vt_now, pt, p, vv, tq, temp, mode))
+            back, why = hold(motor, reference, 0.0, args, args.ramp_time + 0.4, False, vel_start=vt)
+            if back is None:
+                print(f"  stopped while returning: {why}")
+                status = 1
+                break
     except KeyboardInterrupt:
         print("\nStop requested.")
+        status = 1
     finally:
         shutdown_motor(motor, bus, (active_brake,))
 
@@ -233,7 +241,7 @@ def main():
             w.writerows(rows)
         print(f"Saved: {out} ({len(rows)} samples)")
         print(f"Analyze: python3 {os.path.join(os.path.dirname(os.path.abspath(__file__)), 'analyze_kd.py')} {out}")
-    return 0
+    return status
 
 
 if __name__ == "__main__":

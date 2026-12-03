@@ -70,7 +70,7 @@ def main():
     print(f"Fit: effective kp {slope:.2f} N*m/rad (commanded {kp_cmd:.2f}{ratio}), offset {intercept:+.3f} N*m, "
           f"R^2 {ss:.3f}, residual RMS {resid.std():.3f} N*m")
     if abs(vel.mean()) > 0.02:
-        print("WARNING: The joint drifted during sampling. Increase --settle-time.")
+        print("WARNING: The joint drifted during sampling; keep it still and repeat.")
     return 0
 
 

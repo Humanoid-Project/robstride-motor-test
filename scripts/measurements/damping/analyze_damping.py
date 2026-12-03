@@ -69,6 +69,10 @@ def excitation_problem(x, cmd, max_cond=MAX_COND):
 
 def analyze_file(path, skip_s):
     meta, rows = load_csv(path)
+    reason = meta.get("stop_reason", "hold_time")
+    if reason != "hold_time":
+        print(f"  {os.path.basename(path)}: skipped, the run stopped early ({reason})")
+        return None
     if len(rows) < 5:
         print(f"  {os.path.basename(path)}: skipped, only {len(rows)} samples")
         return None
