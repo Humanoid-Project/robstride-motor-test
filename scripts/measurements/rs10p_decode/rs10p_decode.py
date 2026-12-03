@@ -60,6 +60,10 @@ PHASES = (
     ("step_down", 1.5, 0.5, 0.02, -STEP_RAD),
     ("step_return", 1.5, 0.5, 0.02, 0.0),
 )
+KD_HAND_PHASES = (
+    ("baseline", 1.0, 0.0, 0.0, 0.0),
+    ("kd_hand", 8.0, 0.0, 0.02, 0.0),
+)
 FAULT_NAMES = ("undervoltage", "overcurrent", "overtemperature", "magnetic encoder fault", "stall overload",
                "uncalibrated")
 COLUMNS = ["t_s", "phase", "target_rad", "pos_rad", "vel_rad_s", "torque_nm", "iq_a", "temp_c", "fault_flags",
@@ -182,8 +186,13 @@ def parse_args(argv=None):
     p.add_argument("--channel", default=None, help="CAN channel of the bench adapter (default: the bus map's)")
     p.add_argument("--ambient-c", type=finite_float, default=None,
                    help=f"Room temperature in deg C; warns when the motor differs by more than {AMBIENT_WARN_C:g}")
+    p.add_argument("--kd-hand", action="store_true",
+                   help="kd-only run: 1 s baseline, then 8 s at kp 0 / kd 0.02 while you swing the joint by hand "
+                        "(about 0.5 to 1.5 rad/s); the motor only damps")
     p.set_defaults(interface=DEFAULT_INTERFACE, host_id=HOST_ID)
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    args.phases = KD_HAND_PHASES if args.kd_hand else PHASES
+    return args
 
 
 def argument_problems(args):
@@ -201,7 +210,9 @@ def confirm(args):
     print(f"Motor: ID {args.motor_id}, RS10P, {args.channel}, on the bench with the flange free and nothing attached")
     print("Frames: kp/kd encoded with the 0-500 / 0-5 range; "
           + "; ".join(f"{name} {dur:g} s kp {kp:g} kd {kd:g} target start{off:+g} rad"
-                      for name, dur, kp, kd, off in PHASES))
+                      for name, dur, kp, kd, off in args.phases))
+    if args.kd_hand:
+        print("kd-only run: after the baseline, swing the joint by hand, back and forth, until the run ends.")
     print(f"Stops: |torque| > {STOP_TORQUE_NM:g} N*m, |speed| > {STOP_SPEED_RAD_S:g} rad/s, "
           f"|pos - start| > {STOP_TRAVEL_RAD:g} rad, temp >= {STOP_TEMP_C:g} C, any fault, mode not running, "
           f"no feedback {FEEDBACK_TIMEOUT_S:g} s, {MAX_RUN_S:g} s total, hold torque > {HOLD_TORQUE_NM:g} N*m, "
@@ -355,7 +366,7 @@ def run_phases(motor, args, log_factory):
     period = 1.0 / CYCLE_HZ
     t0 = time.monotonic()
     baseline = []
-    for name, duration, kp, kd, offset in PHASES:
+    for name, duration, kp, kd, offset in args.phases:
         target = start + offset
         kp_cmd = encoded_gain(kp, ENCODE_KP_MAX)
         kd_cmd = encoded_gain(kd, ENCODE_KD_MAX)

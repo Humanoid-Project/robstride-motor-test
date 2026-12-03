@@ -528,10 +528,14 @@ python3 scripts/measurements/thermal/analyze_thermal.py "scripts/measurements/th
 | - | `--model` | `Required` | Must be `rs10p` |
 | - | `--channel` | Bus map | CAN channel of the bench adapter |
 | - | `--ambient-c` | `-` | Room temperature in °C; warns when the motor differs by more than 3 °C |
+| - | `--kd-hand` | Off | kd-only run: 1 s baseline, then 8 s at kp 0 / kd 0.02 while the joint is swung by hand (0.5 to 1.5 rad/s) |
 
 ```bash
 # Example
 python3 scripts/measurements/rs10p_decode/rs10p_decode.py --motor-id 22 --model rs10p --ambient-c 24
+
+# kd only, joint swung by hand
+python3 scripts/measurements/rs10p_decode/rs10p_decode.py --motor-id 22 --model rs10p --kd-hand
 
 # Bench adapter on can0
 python3 scripts/measurements/rs10p_decode/rs10p_decode.py --motor-id 22 --model rs10p --channel can0

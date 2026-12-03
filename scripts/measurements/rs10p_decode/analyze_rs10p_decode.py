@@ -23,6 +23,8 @@ MOVED_SPREAD_RAD = 0.01
 MOVED_PERCENTILES = (2.0, 98.0)
 DEFAULT_KT = 3.73
 BLOCK_ROWS = 20
+KD_HAND_PHASE = "kd_hand"
+KD_HAND_MIN_VEL_RMS = 0.2
 BOOTSTRAP_DRAWS = 2000
 CI_PERCENTILES = (0.5, 99.5)
 SCALE_CHECK_RAD = 0.05
@@ -178,6 +180,55 @@ def position_scale(meta):
     return checks
 
 
+def analyze_kd_hand(path):
+    meta, rows = load(path)
+    base_rows = [r for r in rows if r["phase"] == "baseline"]
+    hand_rows = [r for r in rows if r["phase"] == KD_HAND_PHASE]
+    result = {"meta": meta, "rows": len(rows), "ended": meta.get("ended"), "kd_ratio": None, "kd_ci": None,
+              "r2": math.nan, "n": len(hand_rows), "vel_rms": 0.0, "verdict": UNRESOLVED, "note": ""}
+    tau = column(hand_rows, "torque_nm")
+    vel = column(hand_rows, "vel_rad_s")
+    kd_vel = column(hand_rows, "kd_cmd") * vel
+    mask = np.isfinite(tau) & np.isfinite(kd_vel)
+    tau, vel, kd_vel = tau[mask], vel[mask], kd_vel[mask]
+    if len(tau) < 10:
+        result["note"] = "too few kd_hand rows"
+        return result
+    result["vel_rms"] = float(np.sqrt(np.mean(vel ** 2)))
+    tau0 = float(np.nanmean(column(base_rows, "torque_nm"))) if base_rows else 0.0
+    a = np.column_stack([-kd_vel, np.ones_like(tau)])
+    y = tau - tau0
+    coef, *_ = np.linalg.lstsq(a, y, rcond=None)
+    ss_tot = float(np.sum((y - y.mean()) ** 2))
+    result["r2"] = 1.0 - float(np.sum((y - a @ coef) ** 2)) / ss_tot if ss_tot > 0 else math.nan
+    result["kd_ratio"] = float(coef[0])
+    draws = bootstrap(a, y, [KD_HAND_PHASE] * len(y))
+    if len(draws) >= BOOTSTRAP_DRAWS // 2:
+        result["kd_ci"] = tuple(float(v) for v in np.percentile(draws[:, 0], CI_PERCENTILES))
+    if result["vel_rms"] < KD_HAND_MIN_VEL_RMS:
+        result["note"] = (f"speed rms {result['vel_rms']:.2f} rad/s is below {KD_HAND_MIN_VEL_RMS:g}; "
+                          "swing the joint faster")
+        return result
+    result["verdict"] = interval_class(result["kd_ci"], KD_LOW_BAND, KD_HIGH_BAND)
+    if result["ended"] not in (None, "done"):
+        result["note"] = f"run ended early ({result['ended']})"
+    return result
+
+
+def report_kd_hand(path):
+    r = analyze_kd_hand(path)
+    meta = r["meta"]
+    print(f"File: {path} ({r['rows']} rows), motor ID {meta.get('motor_id', '?')}, kd-only run, "
+          f"ended {r['ended'] or 'not recorded'}")
+    print(f"Hand motion: {r['n']} rows, speed rms {r['vel_rms']:.2f} rad/s")
+    if r["kd_ratio"] is not None:
+        print(f"  type-0x02 torque: kd_eff/kd_cmd {r['kd_ratio']:.2f} 99% {ci_text(r['kd_ci'])} (R^2 {r['r2']:.3f})")
+    print(f"Bands on |ratio| (whole 99 % interval inside): kd {KD_LOW_BAND[0]:g}-{KD_LOW_BAND[1]:g} -> 0-5, "
+          f"{KD_HIGH_BAND[0]:g}-{KD_HIGH_BAND[1]:g} -> 0-100")
+    print(f"KD VERDICT: {KD_TEXT[r['verdict']]}" + (f" ({r['note']})" if r["note"] else ""))
+    return 0
+
+
 def analyze(path, kt=DEFAULT_KT):
     meta, rows = load(path)
     base_rows = [r for r in rows if r["phase"] == "baseline"]
@@ -266,6 +317,8 @@ def main(argv=None):
     p.add_argument("csv")
     p.add_argument("--kt", type=float, default=DEFAULT_KT, help="Torque constant in N*m/Arms at the output")
     args = p.parse_args(argv)
+    if any(row["phase"] == KD_HAND_PHASE for row in load(args.csv)[1]):
+        return report_kd_hand(args.csv)
     r = analyze(args.csv, args.kt)
     meta = r["meta"]
     print(f"File: {args.csv} ({r['rows']} rows), motor ID {meta.get('motor_id', '?')}, "
