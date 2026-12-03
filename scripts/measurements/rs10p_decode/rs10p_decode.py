@@ -212,12 +212,9 @@ def confirm(args):
         print("ERROR: Run this command in an interactive terminal.")
         return False
     try:
-        answer = input(f"Type the motor ID ({args.motor_id}) to continue, anything else cancels: ")
+        input("Press Enter to start, or Ctrl-C to cancel: ")
     except (KeyboardInterrupt, EOFError):
         print("\nCancelled.")
-        return False
-    if answer.strip() != str(args.motor_id):
-        print("Cancelled.")
         return False
     return True
 
