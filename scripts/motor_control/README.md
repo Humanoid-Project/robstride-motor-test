@@ -18,7 +18,7 @@ motor_control/
 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
-| - | `--ids` | `legs` | Motors to move: IDs, groups or joint names; leg motors go to the policy default pose, head and arm motors to 0 rad |
+| - | `--ids` | `legs` | Motors to move: IDs, groups or joint names; leg motors go to the policy default pose, head and arm motors to 0 rad; the two ankle motors of a leg only together |
 | - | `--target-deg` | - | Per-motor target override in degrees, `ID=DEG`, inside that joint's limits |
 | - | `--can-timeout-ms` | `1000` | Motor CAN watchdog (0x7028, not saved); `0` disables, at most `5000` |
 

@@ -17,6 +17,7 @@ import can
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from common import (
+    finite_float,
     shutdown_motor,
     resolve_model,
     HOST_ID, DEFAULT_INTERFACE, SPECS, RATED_TORQUE, PEAK_TORQUE,
@@ -69,7 +70,7 @@ def parse_args():
     p.add_argument("--signs", type=int, nargs="+", choices=[1, -1], default=[1, -1],
                    help="Motor torque directions")
     p.add_argument("--repeats", type=positive_int, default=1, help="Repeats per direction")
-    p.add_argument("--max-torque", type=float, default=1.0,
+    p.add_argument("--max-torque", type=finite_float, default=1.0,
                    help="Torque search upper bound in N*m; a run ends without a breakaway if no movement by then")
     p.add_argument("--ignore-joint-limit", action="store_true",
                    help="Disable joint-limit checks for unloaded bench tests only")

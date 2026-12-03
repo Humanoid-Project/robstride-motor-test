@@ -49,7 +49,7 @@ def main():
         return 1
     if "t_s" in columns and "vel_cmd_now" in columns:
         t_s, rep_all, vt_all = (a[:, columns.index(name)] for name in ("t_s", "repeat", "vel_target"))
-        settled = a[:, columns.index("vel_cmd_now")] == vt_all
+        settled = np.isclose(a[:, columns.index("vel_cmd_now")], vt_all, atol=1e-5)
         for r, v in {(r, v) for r, v in zip(rep_all, vt_all)}:
             hold = (rep_all == r) & (vt_all == v)
             settled &= ~hold | (t_s >= t_s[hold].max() - SETTLED_WINDOW_S)
@@ -57,6 +57,9 @@ def main():
             print(f"Using the last {SETTLED_WINDOW_S} s of each hold: {int(settled.sum())} of {len(a)} rows "
                   "(ramp and transient rows dropped)")
             a = a[settled]
+        if a.size == 0:
+            print("ERROR: No settled samples.")
+            return 1
     rep, vt, pt, pos, vel, tq, temp = (a[:, columns.index(name)] for name in names)
     kp_cmd = float(h.get("commanded_kp", "nan"))
     kd_cmd = float(h.get("commanded_kd", "nan"))

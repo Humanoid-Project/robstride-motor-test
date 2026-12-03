@@ -24,6 +24,8 @@ FEEDBACK_SOURCE = "type_0x02"
 DEFAULT_DURATION = 60.0
 DEFAULT_KD = 0.0
 FEEDBACK_TIMEOUT = 0.05
+MIN_CAN_TIMEOUT_MS = 1000
+MODE_RUNNING = 2
 
 
 def parse_args():
@@ -58,6 +60,9 @@ def validate_args(args, motor_ids):
     problem = can_timeout_problem(args)
     if problem:
         problems.append(problem)
+    elif 0 < args.can_timeout_ms < MIN_CAN_TIMEOUT_MS:
+        problems.append(f"--can-timeout-ms must be 0 or at least {MIN_CAN_TIMEOUT_MS} here: the motors of a channel "
+                        "are enabled one after another and polled in turn")
     return problems
 
 
@@ -137,9 +142,10 @@ def capture_channel(channel, motor_ids, args, rows, lock, notes, cleanup_notes, 
                     with lock:
                         rows.append((t_recv, motor_id, "", "", "", "", "miss"))
                     continue
+                status = "ok" if motor.last_mode_status == MODE_RUNNING else "not_running"
                 with lock:
                     rows.append((t_recv, motor_id, f"{motor.last_position:.6f}", f"{motor.last_velocity:.6f}",
-                                 f"{motor.last_torque:.4f}", f"{motor.last_temp:.1f}", "ok"))
+                                 f"{motor.last_torque:.4f}", f"{motor.last_temp:.1f}", status))
         normal_completion = not stop_event.is_set()
     except (OSError, can.CanError) as error:
         with lock:
@@ -276,8 +282,11 @@ def main():
     path = save_csv(rows, args, motor_ids)
     n_ok = sum(1 for r in rows if r[-1] == "ok")
     n_miss = sum(1 for r in rows if r[-1] == "miss")
-    print(f"Saved: {path} (samples={len(rows)}, ok={n_ok}, miss={n_miss})")
-    return 1 if cleanup_notes else 0
+    n_idle = len(rows) - n_ok - n_miss
+    print(f"Saved: {path} (samples={len(rows)}, ok={n_ok}, miss={n_miss}, not_running={n_idle})")
+    if n_idle:
+        print("WARNING: Some samples came from a motor that was not in run mode; they are marked not_running.")
+    return 1 if cleanup_notes or n_idle else 0
 
 
 if __name__ == "__main__":

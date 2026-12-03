@@ -83,6 +83,7 @@ def main():
         paths.extend(matched if matched else [pattern])
     paths = list(dict.fromkeys(paths))
 
+    failed = False
     for path in paths:
         meta, rows = load_rows(path)
         source = meta.get("feedback_source")
@@ -95,11 +96,12 @@ def main():
             by_motor[int(row["motor_id"])].append(row)
         if not by_motor:
             print(f"ERROR: No samples in {path}.")
-            return 1
+            failed = True
+            continue
         if len(paths) > 1:
             print(f"\n{os.path.basename(path)}")
         report(by_motor)
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

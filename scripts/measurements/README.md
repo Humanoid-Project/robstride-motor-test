@@ -117,7 +117,7 @@ Damping is the velocity-proportional resisting torque, measured in N·m/(rad/s).
 | --- | --- | --- | --- |
 | - | `--motor-id` | `Required` | Select the motor |
 | - | `--model` | `Auto from ID` | `rs00`, `rs02`, `rs03`, `rs05` or `rs10p`; must match the ID, required only for an unregistered ID |
-| - | `--speeds` | `Required` | Set test speeds in rad/s |
+| - | `--speeds` | `Required` | Set test speeds in rad/s; a run is refused when \|speed\| × (0.5 s + `--hold-time`) does not fit before the joint limit |
 | - | `--repeats` | `1` | Set repeats per speed |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
 | - | `--max-turns` | `0.5` | Stop a run after this many output turns from its start, at most 1.5 |
@@ -230,7 +230,7 @@ velocity target is stepped, so the joint shifts by kd * vel_target / kp without 
 | - | `--model` | `Auto from ID` | `rs00`, `rs02`, `rs03`, `rs05` or `rs10p`; must match the ID, required only for an unregistered ID |
 | - | `--kp` | `Required` | Set the position gain to hold with; at most the model's frame range (500, RS03 5000) |
 | - | `--kd` | `Required` | Set the velocity gain to command; at most the model's frame range (5, RS03 100) |
-| - | `--vel-targets` | `-1.0 -0.5 0.5 1.0` | Set velocity targets in rad/s |
+| - | `--vel-targets` | `-1.0 -0.5 0.5 1.0` | Set velocity targets in rad/s; within the model's speed range, and kd × \|v\| at most its peak torque |
 | - | `--repeats` | `2` | Set repeats per target |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
 | - | `--ramp-time` | `0.5` | Set seconds to ramp the velocity target in; near `0.02` measures latency |
@@ -347,7 +347,7 @@ python3 scripts/measurements/latency/analyze_latency.py scripts/measurements/lat
 | - | `--ids` | `left_leg` | Select motors on one CAN channel: IDs, groups or joint names |
 | - | `--mode` | `passive` | `passive`: motors stay disabled, frames carry kp 0, kd 0, torque 0 (refused if a motor reports run mode); `hold`: enable and hold the current position with `--kp`/`--kd` |
 | - | `--pattern` | `both` | `burst` sends to every motor back to back, then collects; `sequential` waits for each reply; `both` alternates cycle by cycle |
-| - | `--period-ms` | `20` | Cycle period in ms (deploy 50 Hz); `0` runs cycles back to back |
+| - | `--period-ms` | `20` | Cycle period in ms (deploy 50 Hz); `0` runs cycles back to back; `hold` at most 250 |
 | - | `--duration` | `10` | Run time in s, at most 120 |
 | - | `--reply-timeout-ms` | `10` | Wait for replies after the last frame of a burst or after each frame, 1 to 50 |
 | - | `--kp` | - | Position gain; `hold` only, required there |
@@ -355,7 +355,7 @@ python3 scripts/measurements/latency/analyze_latency.py scripts/measurements/lat
 | - | `--hw-timestamps` | Off | Also record the adapter's own timestamps (needs gs_usb hardware timestamp support) |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks; `hold` only |
 | - | `--out` | `data/bus_timing_<channel>_<mode>_<time>.csv` | CSV path; an existing file is never overwritten |
-| - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `hold` only, `0` turns it off |
+| - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `hold` only, `0` turns it off, otherwise more than twice `--period-ms` |
 
 ```bash
 # Example
@@ -641,7 +641,7 @@ Enables stationary motors at zero torque (kp 0, kd `--kd`) and records type `0x0
 | - | `--motor-id` | All motors | Select one or more motors to capture |
 | - | `--duration` | `60` | Set simultaneous capture time per active CAN channel |
 | - | `--kd` | `0` | Velocity damping during the capture; the recorded noise floors use `0` |
-| - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `0` turns it off |
+| - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `0` turns it off, otherwise at least 1000 |
 
 ```bash
 # Example
