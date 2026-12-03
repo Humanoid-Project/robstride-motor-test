@@ -31,7 +31,7 @@ MODE_RUNNING = 2
 TORQUE_CAP_FRACTION = 0.25
 DEFAULT_TORQUE_STEPS = [0.5, -0.5, 1.0, -1.0]
 DEFAULT_VEL_STEPS = [0.25, -0.25, 0.5, -0.5]
-DEFAULT_POS_STEPS = [1.0, -1.0, 2.0, -2.0]
+DEFAULT_POS_STEPS = [1.0, -1.0]
 MAX_POS_STEP_DEG = 5.0
 POS_DEVIATION_MARGIN_RAD = math.radians(1.0)
 POS_SPEED_FACTOR = 2.0
@@ -672,6 +672,10 @@ def capture(args, out):
         reason = "interrupted"
         code = 1
         print("\nStop requested.")
+    except (can.CanError, OSError) as error:
+        reason = f"{type(error).__name__}: {error}"
+        code = 1
+        print(f"\nStopped: CAN send/receive failed ({error})")
     finally:
         shutdown_motor(motor, bus, (active_brake,))
 

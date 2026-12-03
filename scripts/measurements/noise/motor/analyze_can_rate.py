@@ -31,33 +31,7 @@ def load_rows(path):
     return meta, rows
 
 
-def main():
-    p = argparse.ArgumentParser(
-        description="Calculate motor feedback rate and polling jitter from motor_noise.py CSV files.")
-    p.add_argument("csv_files", nargs="+", help="CSV paths or glob patterns")
-    args = p.parse_args()
-
-    paths = []
-    for pattern in args.csv_files:
-        matched = sorted(glob.glob(pattern))
-        paths.extend(matched if matched else [pattern])
-    paths = list(dict.fromkeys(paths))
-
-    by_motor = defaultdict(list)
-    for path in paths:
-        meta, rows = load_rows(path)
-        source = meta.get("feedback_source")
-        if source != EXPECTED_FEEDBACK_SOURCE:
-            print(f"ERROR: Unsupported feedback source in {path} "
-                  f"(expected={EXPECTED_FEEDBACK_SOURCE}, got={source or 'missing'})")
-            return 1
-        for row in rows:
-            by_motor[int(row["motor_id"])].append(row)
-
-    if not by_motor:
-        print("ERROR: No samples.")
-        return 1
-
+def report(by_motor):
     print(f"{'ID':>3} {'ch':>4} {'n':>6} {'ok':>6} {'miss':>5} {'ok%':>6} "
           f"{'mean Hz':>8} {'mean dt':>10} {'dt std':>14} {'max dt':>10}")
     per_channel_ok = defaultdict(int)
@@ -71,7 +45,6 @@ def main():
         ch = channel_for_id(motor_id)
         per_channel_ok[ch] += n_ok
         if rows:
-            span = float(rows[-1]["t_monotonic_s"]) - float(rows[0]["t_monotonic_s"])
             lo, hi = per_channel_span.get(ch, (float("inf"), float("-inf")))
             per_channel_span[ch] = (min(lo, float(rows[0]["t_monotonic_s"])),
                                      max(hi, float(rows[-1]["t_monotonic_s"])))
@@ -96,6 +69,36 @@ def main():
         if span > 0:
             print(f"{ch} total: {per_channel_ok[ch]} valid samples / {span:.2f}s "
                   f"= {per_channel_ok[ch]/span:.1f} Hz total")
+
+
+def main():
+    p = argparse.ArgumentParser(
+        description="Calculate motor feedback rate and polling jitter from motor_noise.py CSV files.")
+    p.add_argument("csv_files", nargs="+", help="CSV paths or glob patterns")
+    args = p.parse_args()
+
+    paths = []
+    for pattern in args.csv_files:
+        matched = sorted(glob.glob(pattern))
+        paths.extend(matched if matched else [pattern])
+    paths = list(dict.fromkeys(paths))
+
+    for path in paths:
+        meta, rows = load_rows(path)
+        source = meta.get("feedback_source")
+        if source != EXPECTED_FEEDBACK_SOURCE:
+            print(f"ERROR: Unsupported feedback source in {path} "
+                  f"(expected={EXPECTED_FEEDBACK_SOURCE}, got={source or 'missing'})")
+            return 1
+        by_motor = defaultdict(list)
+        for row in rows:
+            by_motor[int(row["motor_id"])].append(row)
+        if not by_motor:
+            print(f"ERROR: No samples in {path}.")
+            return 1
+        if len(paths) > 1:
+            print(f"\n{os.path.basename(path)}")
+        report(by_motor)
     return 0
 
 

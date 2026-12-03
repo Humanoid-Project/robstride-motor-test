@@ -2,7 +2,6 @@
 import argparse
 import csv
 import glob
-import math
 import os
 import sys
 from collections import defaultdict
@@ -43,6 +42,22 @@ def stats(values):
     }
 
 
+def report(by_motor):
+    print(f"{'ID':>3} {'joint':<18} {'n':>6} "
+          f"{'pos mean':>13} {'pos std':>16} {'pos p-p':>13} {'vel std':>18}")
+    for motor_id in sorted(by_motor):
+        rows = by_motor[motor_id]
+        pos = stats([float(r["pos_rad"]) for r in rows])
+        vel = stats([float(r["vel_rad_s"]) for r in rows])
+        joint = JOINT_MAP.get(motor_id, "?")
+        print(f"{motor_id:>3} {joint:<18} {pos['n']:>6} "
+              f"{pos['mean']:>+13.6f} {pos['std']:>16.6f} {pos['pp']:>13.6f} "
+              f"{vel['std']:>18.6f}")
+        first_last_gap = abs(float(rows[-1]["pos_rad"]) - float(rows[0]["pos_rad"]))
+        if pos["std"] > 0 and first_last_gap > 5 * pos["std"]:
+            print("  WARNING: Position drift exceeds 5x the standard deviation.")
+
+
 def main():
     p = argparse.ArgumentParser(
         description="Calculate stationary motor position and velocity noise from motor_noise.py CSV files.")
@@ -55,7 +70,6 @@ def main():
         paths.extend(matched if matched else [pattern])
     paths = list(dict.fromkeys(paths))
 
-    by_motor = defaultdict(list)
     for path in paths:
         meta, rows = load_rows(path)
         source = meta.get("feedback_source")
@@ -63,29 +77,17 @@ def main():
             print(f"ERROR: Unsupported feedback source in {path} "
                   f"(expected={EXPECTED_FEEDBACK_SOURCE}, got={source or 'missing'})")
             return 1
+        by_motor = defaultdict(list)
         for row in rows:
             if row["status"] != "ok":
                 continue
             by_motor[int(row["motor_id"])].append(row)
-
-    if not by_motor:
-        print("ERROR: No valid samples.")
-        return 1
-
-    print(f"{'ID':>3} {'joint':<18} {'n':>6} "
-          f"{'pos mean':>13} {'pos std':>16} {'pos p-p':>13} {'vel std':>18}")
-    for motor_id in sorted(by_motor):
-        rows = by_motor[motor_id]
-        pos = stats([float(r["pos_rad"]) for r in rows])
-        vel = stats([float(r["vel_rad_s"]) for r in rows])
-        joint = JOINT_MAP.get(motor_id, "?")
-        print(f"{motor_id:>3} {joint:<18} {pos['n']:>6} "
-              f"{pos['mean']:>+13.6f} {pos['std']:>16.6f} {pos['pp']:>13.6f} "
-              f"{vel['std']:>18.6f}")
-        drift_flag = "  WARNING: Position drift exceeds 5x the standard deviation."
-        first_last_gap = abs(float(rows[-1]["pos_rad"]) - float(rows[0]["pos_rad"]))
-        if pos["std"] > 0 and first_last_gap > 5 * pos["std"]:
-            print(drift_flag)
+        if not by_motor:
+            print(f"ERROR: No valid samples in {path}.")
+            return 1
+        if len(paths) > 1:
+            print(f"\n{os.path.basename(path)}")
+        report(by_motor)
     return 0
 
 

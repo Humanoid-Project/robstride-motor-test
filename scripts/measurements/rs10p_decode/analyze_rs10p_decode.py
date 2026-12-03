@@ -78,12 +78,6 @@ def interval_class(ci, low, high):
     return UNRESOLVED
 
 
-def band_verdict(ratio):
-    if ratio is None or not math.isfinite(ratio):
-        return VERDICT_NONE
-    return interval_class((ratio, ratio), LOW_BAND, HIGH_BAND)
-
-
 def phase_blocks(phases):
     blocks = []
     start = 0

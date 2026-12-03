@@ -10,7 +10,6 @@ are accepted, on a loose motor with nothing attached.
 """
 
 import argparse
-import math
 import os
 import signal
 import struct
@@ -395,9 +394,12 @@ def guarded(label, action):
 
 
 def stop_motor(motor):
+    sent = False
     for _ in range(STOP_REPEATS):
-        guarded("Stop frame", motor.stop)
+        if guarded("Stop frame", lambda: (motor.stop(), True)[1]):
+            sent = True
         guarded("Stop wait", lambda: time.sleep(0.01))
+    return sent
 
 
 def ignore_cleanup_signals():
@@ -419,12 +421,15 @@ def restore_signals(saved):
 def cleanup(motor, bus, log, reason):
     saved = ignore_cleanup_signals()
     try:
-        stop_motor(motor)
+        stopped = stop_motor(motor)
         if log is not None:
             mech = guarded("0x7019 read", lambda: motor.read_param(MECH_POS_INDEX, fmt="<f", timeout=0.3))
             guarded("CSV trailer", lambda: log.trailer(motor.last_position, mech, reason[0]))
             print(f"End position: {mech_position_text(motor.last_position, mech)} (compared only)")
-        guarded("CAN watchdog reset", lambda: disarm_can_watchdog(motor))
+        if stopped:
+            guarded("CAN watchdog reset", lambda: disarm_can_watchdog(motor))
+        else:
+            print("No stop frame was sent; the CAN watchdog stays armed so the motor stops by itself.")
         guarded("Bus shutdown", bus.shutdown)
         if log is not None:
             guarded("CSV close", log.close)

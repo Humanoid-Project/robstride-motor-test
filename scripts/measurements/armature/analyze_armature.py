@@ -176,7 +176,7 @@ def main():
 
     placeholder, source = armature_reference(model)
     if placeholder:
-        ratio = J / placeholder if placeholder else float("nan")
+        ratio = J / placeholder
         print(f"{source.capitalize()} {model}: {placeholder} kg*m^2, measured/{source} {ratio:.1f}x")
 
     if len(results) == 2:

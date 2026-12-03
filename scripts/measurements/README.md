@@ -157,7 +157,7 @@ Friction is the breakaway torque required to start a stationary joint moving, me
 | - | `--repeats` | `1` | Set repeats per direction |
 | - | `--max-torque` | `1.0` | Torque search upper bound in N·m; the time limit grows with it |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
-| - | `--pose` | `current` | Start pose before each search: `current`, `zero`, or `stand` (policy default pose); refused outside the joint limits or the 12° foot-roll clip |
+| - | `--pose` | `current` | Start pose before each search: `current`, `zero`, or `stand` (policy default pose); refused outside the joint limits or 11° of foot roll (the 12° clip minus 1°) |
 | - | `--hold-ids` | - | Motor IDs on the same channel held at the start pose with their deploy gains during the search |
 | - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `0` turns it off |
 
@@ -275,7 +275,7 @@ Latency is the time from a command frame leaving the CAN adapter to the motor's 
 | - | `--step-kind` | `torque` | `torque` steps the feed-forward torque, `velocity` steps the velocity target (torque kd·v), `position` steps the position target (torque kp·step) |
 | - | `--torque-steps` | `0.5 -0.5 1.0 -1.0` | Set signed feed-forward torque steps in N·m, each at most 0.25 × rated torque (RS02 1.5, RS03 3.25); `torque` only |
 | - | `--vel-steps` | `0.25 -0.25 0.5 -0.5` | Set signed velocity-target steps in rad/s, kd × \|v\| at most 0.25 × rated torque, within the frame velocity range; `velocity` only |
-| - | `--pos-steps` | `1 -1 2 -2` | Set signed position-target steps in degrees, each at most 5° and kp × \|step\| at most 0.25 × rated torque (RS03 at kp 100: 1.86°, at kp 150: 1.24°; RS02 at kp 40: 2.15°); joint limits checked with 2 × step; aborts beyond 2 × step + 1° or above the expected peak speed; `position` only |
+| - | `--pos-steps` | `1 -1` | Set signed position-target steps in degrees, each at most 5° and kp × \|step\| at most 0.25 × rated torque (RS03 at kp 100: 1.86°, at kp 150: 1.24°; RS02 at kp 40: 2.15°); joint limits checked with 2 × step; aborts beyond 2 × step + 1° or above the expected peak speed; `position` only |
 | - | `--repeats` | `8` | Set repeats per step, at most 50 |
 | - | `--hold-time` | `0.3` | Set seconds each step is held, at most 2 |
 | - | `--rest-time` | `0.3` | Set seconds at zero step before and after each step, 0.1 to 2 |
@@ -410,12 +410,6 @@ frames (including CAN FD) are flagged `INCOMPLETE`; their wire time, controller 
 traffic lost before reaching this socket cannot be reconstructed. USB buffering can shift observations
 at the window boundaries. Legacy CSVs still show latency statistics, but bus load is `unavailable`
 because their discarded frames and full capture window were not recorded.
-
-Offline regression checks (no CAN interfaces opened):
-
-```bash
-python3 -m unittest discover -s tests -v
-```
 
 <br>
 
@@ -647,6 +641,7 @@ Enables stationary motors at zero torque (kp 0, kd `--kd`) and records type `0x0
 | - | `--motor-id` | All motors | Select one or more motors to capture |
 | - | `--duration` | `60` | Set simultaneous capture time per active CAN channel |
 | - | `--kd` | `0` | Velocity damping during the capture; the recorded noise floors use `0` |
+| - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `0` turns it off |
 
 ```bash
 # Example

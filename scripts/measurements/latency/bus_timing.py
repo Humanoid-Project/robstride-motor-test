@@ -3,7 +3,6 @@ import argparse
 import csv
 import math
 import os
-import signal
 import sys
 import time
 from datetime import datetime
@@ -18,10 +17,11 @@ from common import (
     HOST_ID, DEFAULT_INTERFACE, SPECS,
     RUN_MODE_INDEX, RUN_MODE_OPERATION,
     Motor,
-    DEFAULT_LIMIT_MARGIN_RAD, joint_limit_for, exceeds_stop_limit, stop_limit_for,
+    DEFAULT_LIMIT_MARGIN_RAD, DEFAULT_CAN_TIMEOUT_MS, exceeds_stop_limit, stop_limit_for,
     add_can_timeout_option, can_timeout_problem, arm_can_watchdog, disarm_can_watchdog,
     install_stop_signals, report_invalid_args,
 )
+from motion_guard import cleanup_signals_masked
 from motor_selection import SELECTOR_HELP, SelectionError, format_ids, resolve_motors
 from latency import StampedBus, hw_seconds, stamp
 from analyze_bus_timing import frame_bits
@@ -200,7 +200,15 @@ def argument_problems(args):
                 problems.append(f"--{name} is for --mode hold; passive frames carry kp 0 and kd 0")
         if args.ignore_joint_limit:
             problems.append("--ignore-joint-limit is for --mode hold")
+        if args.can_timeout_ms != DEFAULT_CAN_TIMEOUT_MS:
+            problems.append("--can-timeout-ms is for --mode hold")
         return problems
+    if args.period_ms > FEEDBACK_TIMEOUT * 1000.0:
+        problems.append(f"--mode hold needs --period-ms at most {FEEDBACK_TIMEOUT * 1000.0:g} "
+                        f"(the feedback timeout) ({args.period_ms})")
+    if 0 < args.can_timeout_ms <= 2.0 * args.period_ms:
+        problems.append(f"--can-timeout-ms {args.can_timeout_ms} must be more than twice --period-ms "
+                        f"{args.period_ms:g}, or the motor watchdog stops the motor between frames")
     for name in ("kp", "kd"):
         value = getattr(args, name)
         if value is None:
@@ -500,18 +508,18 @@ def release_hold(bench):
     except Exception as error:
         print(f"\nBrake failed ({error}); disabling now.")
     finally:
-        previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
-        try:
+        with cleanup_signals_masked():
+            stopped = []
             for motor in bench.motors:
                 try:
                     motor.stop()
                 except Exception as error:
-                    print(f"Stop frame to ID {motor.motor_id} failed: {error}")
-            for motor in bench.motors:
+                    print(f"Stop frame to ID {motor.motor_id} failed: {error}; its CAN watchdog stays armed")
+                else:
+                    stopped.append(motor)
+            for motor in stopped:
                 disarm_can_watchdog(motor)
             bench.bus.shutdown()
-        finally:
-            signal.signal(signal.SIGINT, previous)
 
 
 def run_cycles(bench, rows, references):

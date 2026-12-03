@@ -591,6 +591,10 @@ def main(argv=None):
                                     for m, c in J_CANDIDATES.items()) + ")")
     p.add_argument("--no-free-j", action="store_true", help="Position mode fit: score only the candidates")
     args = p.parse_args(argv)
+    for name in ("window_ms", "bin_ms"):
+        value = getattr(args, name)
+        if not (math.isfinite(value) and value > 0.0):
+            p.error(f"--{name.replace('_', '-')} must be finite and > 0 ({value})")
     for name in ("coulomb", "stiction", "fit_ms"):
         value = getattr(args, name)
         if not (math.isfinite(value) and value >= 0.0):

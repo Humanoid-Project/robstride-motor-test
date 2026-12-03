@@ -15,6 +15,7 @@ from common import (
     DEFAULT_INTERFACE, HOST_ID, SPECS, MOTOR_MODEL,
     RUN_MODE_INDEX, RUN_MODE_OPERATION,
     FeedbackHub, Motor, channel_for_id, active_brake,
+    add_can_timeout_option, can_timeout_problem, arm_can_watchdog, disarm_can_watchdog, install_stop_signals,
 )
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
@@ -22,8 +23,7 @@ FEEDBACK_SOURCE = "type_0x02"
 
 DEFAULT_DURATION = 60.0
 DEFAULT_KD = 0.0
-DEFAULT_FEEDBACK_TIMEOUT = 0.05
-MAX_FEEDBACK_TIMEOUT = 0.5
+FEEDBACK_TIMEOUT = 0.05
 
 
 def parse_args():
@@ -37,10 +37,8 @@ def parse_args():
     parser.add_argument("--kd", type=float, default=DEFAULT_KD,
                         help="Velocity damping while capturing (default 0: zero torque, as in the recorded "
                              "noise floors; use a small value only for joints that would drift)")
-    parser.set_defaults(
-        interface=DEFAULT_INTERFACE, host_id=HOST_ID,
-        feedback_timeout=DEFAULT_FEEDBACK_TIMEOUT,
-    )
+    add_can_timeout_option(parser)
+    parser.set_defaults(interface=DEFAULT_INTERFACE, host_id=HOST_ID)
     return parser.parse_args()
 
 
@@ -57,12 +55,9 @@ def validate_args(args, motor_ids):
         ]
         if exceeded:
             problems.append(f"--kd exceeds the limit for motor IDs {exceeded}.")
-    if (not math.isfinite(args.feedback_timeout)
-            or args.feedback_timeout <= 0.0
-            or args.feedback_timeout > MAX_FEEDBACK_TIMEOUT):
-        problems.append(
-            f"Internal feedback timeout must be in (0, {MAX_FEEDBACK_TIMEOUT}]."
-        )
+    problem = can_timeout_problem(args)
+    if problem:
+        problems.append(problem)
     return problems
 
 
@@ -85,7 +80,7 @@ def confirm(args):
     return True
 
 
-def capture_channel(channel, motor_ids, args, rows, lock, notes, barrier, stop_event):
+def capture_channel(channel, motor_ids, args, rows, lock, notes, cleanup_notes, barrier, stop_event):
     try:
         bus = can.Bus(channel=channel, interface=args.interface)
     except (OSError, can.CanError) as error:
@@ -106,6 +101,12 @@ def capture_channel(channel, motor_ids, args, rows, lock, notes, barrier, stop_e
             motors[motor_id] = motor
             motor.stop()
             if stop_event.wait(0.01):
+                return
+            if not arm_can_watchdog(motor, args.can_timeout_ms):
+                with lock:
+                    notes.append(f"[{channel}] CAN watchdog not confirmed on ID {motor_id}.")
+                stop_event.set()
+                barrier.abort()
                 return
             motor.write_param_u8(RUN_MODE_INDEX, RUN_MODE_OPERATION)
             if stop_event.wait(0.01):
@@ -130,7 +131,7 @@ def capture_channel(channel, motor_ids, args, rows, lock, notes, barrier, stop_e
                 if stop_event.is_set():
                     break
                 motor.control(pos=0.0, vel=0.0, kp=0.0, kd=args.kd, torque=0.0)
-                position = hub.wait_for(motor_id, timeout=args.feedback_timeout)
+                position = hub.wait_for(motor_id, timeout=FEEDBACK_TIMEOUT)
                 t_recv = time.monotonic()
                 if position is None:
                     with lock:
@@ -165,14 +166,16 @@ def capture_channel(channel, motor_ids, args, rows, lock, notes, barrier, stop_e
                 motor.stop()
             except Exception as error:
                 stop_errors.append(f"ID {motor_id}: {error}")
+            else:
+                disarm_can_watchdog(motor)
         if stop_errors:
             with lock:
-                notes.append(f"[{channel}] stop failed: {'; '.join(stop_errors)}")
+                cleanup_notes.append(f"[{channel}] stop failed: {'; '.join(stop_errors)}")
         try:
             bus.shutdown()
         except Exception as error:
             with lock:
-                notes.append(f"[{channel}] CAN shutdown failed: {type(error).__name__}: {error}")
+                cleanup_notes.append(f"[{channel}] CAN shutdown failed: {type(error).__name__}: {error}")
 
 
 def save_csv(rows, args, motor_ids):
@@ -186,7 +189,7 @@ def save_csv(rows, args, motor_ids):
         f.write(f"# interface: {args.interface}\n")
         f.write(f"# duration_s: {args.duration}\n")
         f.write(f"# kd: {args.kd}\n")
-        f.write(f"# feedback_timeout_s: {args.feedback_timeout}\n")
+        f.write(f"# feedback_timeout_s: {FEEDBACK_TIMEOUT}\n")
         f.write(f"# started_at: {datetime.now().isoformat(timespec='seconds')}\n")
         writer = csv.writer(f)
         writer.writerow(["t_monotonic_s", "motor_id", "pos_rad", "vel_rad_s",
@@ -211,11 +214,13 @@ def main():
         return 1
     if not confirm(args):
         return 1
+    install_stop_signals()
 
     channels = sorted({channel_for_id(m) for m in motor_ids})
     rows = []
     lock = threading.Lock()
     notes = []
+    cleanup_notes = []
     barrier = threading.Barrier(len(channels))
     stop_event = threading.Event()
 
@@ -223,7 +228,7 @@ def main():
         threading.Thread(
             target=capture_channel,
             args=(channel, [m for m in motor_ids if channel_for_id(m) == channel],
-                  args, rows, lock, notes, barrier, stop_event),
+                  args, rows, lock, notes, cleanup_notes, barrier, stop_event),
         )
         for channel in channels
     ]
@@ -253,7 +258,7 @@ def main():
             except KeyboardInterrupt:
                 print("Stopping safely. Use the E-stop if the robot moves unexpectedly.")
 
-    for note in notes:
+    for note in notes + cleanup_notes:
         print(note)
     if interrupted:
         print("Capture interrupted; data was not saved.")
@@ -272,7 +277,7 @@ def main():
     n_ok = sum(1 for r in rows if r[-1] == "ok")
     n_miss = sum(1 for r in rows if r[-1] == "miss")
     print(f"Saved: {path} (samples={len(rows)}, ok={n_ok}, miss={n_miss})")
-    return 0
+    return 1 if cleanup_notes else 0
 
 
 if __name__ == "__main__":
