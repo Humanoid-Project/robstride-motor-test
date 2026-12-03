@@ -55,10 +55,12 @@ def split_selectors(tokens):
 
 
 def parse_int(token):
-    try:
-        return int(token, 0)
-    except ValueError:
-        return None
+    for base in (10, 0):
+        try:
+            return int(token, base)
+        except ValueError:
+            pass
+    return None
 
 
 def match_selector(token, pool):

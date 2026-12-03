@@ -11,7 +11,8 @@ import can
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "measurements"))
 from common import (
-    add_can_timeout_option, arm_can_watchdog, can_timeout_problem, disarm_can_watchdog, install_stop_signals,
+    MODE_RUNNING, add_can_timeout_option, arm_can_watchdog, can_timeout_problem, disarm_can_watchdog,
+    install_stop_signals,
 )
 from motor_selection import (
     SELECTOR_HELP,
@@ -88,8 +89,6 @@ def feedback_fault_names(flags):
     return [name for bit, name in enumerate(FEEDBACK_FAULT_NAMES) if flags & (1 << bit)]
 
 
-
-
 def fmt(rad):
     return f"{rad:+8.4f} rad ({math.degrees(rad):+8.2f} deg)"
 
@@ -102,13 +101,15 @@ def main(zero_pose=False):
                         help=f"Motors to move: {SELECTOR_HELP}. Default: legs (the 12 leg motors, "
                              + ("0 rad)" if zero_pose else "policy default pose); head and arm motors go to 0 rad "
                                 "when listed"))
-    parser.add_argument("--target-deg", nargs="+", default=[], metavar="ID=DEG",
-                        help="Override the target of a selected motor in degrees, e.g. 26=-1.18 (must lie inside "
-                             "that joint's limits)")
+    if not zero_pose:
+        parser.add_argument("--target-deg", nargs="+", default=[], metavar="ID=DEG",
+                            help="Override the target of a selected motor in degrees, e.g. 26=-1.18 (must lie inside "
+                                 "that joint's limits)")
     add_can_timeout_option(parser)
     parser.set_defaults(
         interface=DEFAULT_INTERFACE,
         host_id=HOST_ID,
+        target_deg=[],
     )
     args = parser.parse_args()
     problem = can_timeout_problem(args)
@@ -122,6 +123,10 @@ def main(zero_pose=False):
         parser.error(str(error))
     print(robot_summary())
     active_motor_ids = [joint.motor_id for joint in selected]
+    for upper, lower, _sign in ROBOT.foot_roll.pairs:
+        if (upper in active_motor_ids) != (lower in active_motor_ids):
+            parser.error(f"ankle motors {upper} and {lower} share one linkage: select both, so the foot-roll "
+                         "check covers the move")
     overrides = {}
     for item in args.target_deg:
         try:
@@ -189,13 +194,11 @@ def main(zero_pose=False):
                       "Set zero_sta=1 (0x7029) on it before moving.")
                 return 1
             m["current"] = current
-            target = current if m["target_cfg"] is None else m["target_cfg"]
-            m["target"] = clamp(target, m["motor"].spec.p_min, m["motor"].spec.p_max)
+            m["target"] = clamp(m["target_cfg"], m["motor"].spec.p_min, m["motor"].spec.p_max)
             travel = abs(m["target"] - current)
             move_time = max(move_time, travel / MOVE_SPEED)
-            note = "" if m["target_cfg"] is not None else "  (no target: hold current position)"
             print(f"{motor_id:>3}  {channel:<5}  {JOINT_MAP.get(motor_id, '?'):<18}  "
-                  f"{m['motor'].spec.name:<5}  {fmt(current):>26}  {fmt(m['target']):>26}{note}")
+                  f"{m['motor'].spec.name:<5}  {fmt(current):>26}  {fmt(m['target']):>26}")
 
         roll_problems = roll_path_problems({mid: m["current"] for mid, m in motors.items()},
                                            {mid: m["target"] for mid, m in motors.items()})
@@ -205,15 +208,14 @@ def main(zero_pose=False):
             print("Nothing moved. Choose ankle targets whose foot roll stays inside the 12 deg clip.")
             return 1
 
-        print(f"Move time: about {move_time:.1f} s at {MOVE_SPEED} rad/s, "
+        print(f"Move time: about {move_time:.1f} s at an average of at most {MOVE_SPEED} rad/s, "
               f"hold gains kp={HOLD_KP}, kd={HOLD_KD}")
 
         if not sys.stdin.isatty():
             print("ERROR: Run this command in an interactive terminal.")
             return 1
         try:
-            answer = input("Press Enter to start, or Ctrl-C to cancel: ")
-            del answer
+            input("Press Enter to start, or Ctrl-C to cancel: ")
         except (KeyboardInterrupt, EOFError):
             print("\nCancelled.")
             return 0
@@ -223,7 +225,7 @@ def main(zero_pose=False):
             for mm in motors.values():
                 try:
                     mm["motor"].stop()
-                except can.CanError:
+                except (can.CanError, OSError):
                     pass
 
         for m in motors.values():
@@ -246,10 +248,27 @@ def main(zero_pose=False):
                 emergency_stop(f"ID {motor_id} feedback {fmt(start)} is outside -180..+180 deg (zero_sta)")
                 return 1
             m["start"] = start
-            if m["target_cfg"] is None:
-                m["target"] = start
             m["cmd"] = start
             m["motor"].control(pos=start, vel=0.0, kp=HOLD_KP, kd=HOLD_KD)
+
+        deadline = time.monotonic() + 0.3
+        while time.monotonic() < deadline:
+            if all(m["motor"].last_mode_status == MODE_RUNNING for m in motors.values()):
+                break
+            for m in motors.values():
+                m["motor"].control(pos=m["start"], vel=0.0, kp=HOLD_KP, kd=HOLD_KD)
+            for hub in hubs.values():
+                hub.pump()
+            time.sleep(0.01)
+        idle = [mid for mid, m in motors.items() if m["motor"].last_mode_status != MODE_RUNNING]
+        if idle:
+            emergency_stop(f"IDs {idle} are not in run mode after enable")
+            return 1
+        roll_problems = roll_path_problems({mid: m["start"] for mid, m in motors.items()},
+                                           {mid: m["target"] for mid, m in motors.items()})
+        if roll_problems:
+            emergency_stop("; ".join(roll_problems) + " (from the positions read after enable)")
+            return 1
 
         move_time = MIN_MOVE_TIME
         for m in motors.values():
@@ -266,6 +285,8 @@ def main(zero_pose=False):
                 if motor.last_fault:
                     names = ", ".join(feedback_fault_names(motor.last_fault))
                     return f"ID {mid} reports fault flags 0x{motor.last_fault:02X} ({names})"
+                if motor.last_mode_status != MODE_RUNNING:
+                    return f"ID {mid} left run mode (mode {motor.last_mode_status})"
                 if abs(motor.last_velocity) > OVERSPEED_STOP:
                     return f"ID {mid} overspeed ({motor.last_velocity:+.2f} rad/s)"
                 if motor.last_feedback_time <= 0.0:
@@ -296,7 +317,7 @@ def main(zero_pose=False):
                 m["cmd"] = m["start"] + travel * smooth
                 m["motor"].control(
                     pos=m["cmd"],
-                    vel=clamp(travel * smooth_vel, -MOVE_SPEED, MOVE_SPEED),
+                    vel=clamp(travel * smooth_vel, -1.5 * MOVE_SPEED, 1.5 * MOVE_SPEED),
                     kp=HOLD_KP, kd=HOLD_KD,
                 )
             for hub in hubs.values():
@@ -361,9 +382,10 @@ def main(zero_pose=False):
         for m in motors.values():
             try:
                 m["motor"].stop()
-            except (can.CanError, OSError):
-                pass
-            disarm_can_watchdog(m["motor"])
+            except (can.CanError, OSError) as error:
+                print(f"Stop frame for ID {m['motor'].motor_id} failed: {error}; its CAN watchdog stays armed")
+            else:
+                disarm_can_watchdog(m["motor"])
         for bus in buses.values():
             bus.shutdown()
         for sig, handler in masked.items():

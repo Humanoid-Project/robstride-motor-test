@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import argparse
+import math
 import os
+import signal
 import sys
 import time
 
@@ -37,6 +39,10 @@ def parse_args():
     parser.add_argument("--kd", type=float, default=3.0)
     parser.set_defaults(interface=DEFAULT_INTERFACE, host_id=HOST_ID)
     args = parser.parse_args()
+    if not (math.isfinite(args.brake_time) and args.brake_time >= 0.0):
+        parser.error(f"--brake-time must be finite and >= 0 ({args.brake_time})")
+    if not (math.isfinite(args.kd) and args.kd >= 0.0):
+        parser.error(f"--kd must be finite and >= 0 ({args.kd})")
     try:
         args.joints = resolve_motors(args.ids)
     except SelectionError as error:
@@ -151,11 +157,20 @@ def main():
     results = {joint.motor_id: None for joint in args.joints}
     buses = {}
     motors = {}
+    def interrupt(signum, _frame):
+        raise KeyboardInterrupt(f"signal {signum}")
+
+    signal.signal(signal.SIGTERM, interrupt)
+    signal.signal(signal.SIGHUP, interrupt)
     try:
         disable_all(args, results, buses, motors)
     except KeyboardInterrupt:
         print("\nInterrupted. Sending stop to every remaining motor.")
+    except Exception as error:
+        print(f"\nERROR: {type(error).__name__}: {error}. Sending stop to every remaining motor.")
     finally:
+        for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(signum, signal.SIG_IGN)
         try:
             stop_remaining(args, results, buses, motors)
         finally:

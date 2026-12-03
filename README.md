@@ -11,7 +11,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-`robonex-sdk-python` is pinned in `requirements.txt` — see [`robonex_sdk_python/README.md`](https://github.com/Humanoid-Project/robonex_sdk_python/blob/v3.1.0/README.md).
+`robonex-sdk-python` is pinned in `requirements.txt` — see [`robonex_sdk_python/README.md`](https://github.com/Humanoid-Project/robonex_sdk_python/blob/v3.3.0/README.md).
 
 <br>
 
@@ -26,7 +26,7 @@ pip install -r requirements.txt
 | `21`–`25` | `right_shoulder_pitch`, `right_shoulder_roll`, `right_shoulder_yaw`, `right_elbow`, `right_wrist_yaw` | `right_arm` | rs02, rs10p, rs00, rs00, rs05 | `can3` |
 | `26`–`27` | `neck_yaw`, `neck_pitch` (`28` reserved) | `head` | rs05 | `can4` |
 
-One robot, `ver3` (all IDs above); joint limits come from `robonex-sdk-python`. A bench motor whose zero is not the robot's needs `--ignore-joint-limit`. `--ids` also takes `legs`, `arms`, `all` and joint names (hardware names such as `left_knee_pitch`); the default set is every motor above.
+One robot, `ver3` (all IDs above); joint limits come from `robonex-sdk-python`. A bench motor whose zero is not the robot's needs `--ignore-joint-limit`. `--ids` also takes `legs`, `arms`, `all` and joint names (hardware names such as `left_knee_pitch`); the default set depends on the tool (see its README). Ankle motors are selected as a pair in `set_motor_pose.py`.
 
 <br>
 
@@ -90,7 +90,7 @@ Brings up every bus-map channel that exists on this machine (1 Mbps, txqueuelen 
 | Folder | Description | README |
 | --- | --- | :---: |
 | `calibration` | Motor mechanical zero and CAN ID setup | [📖](scripts/calibration/) |
-| `measurements` | Read joint values and measure RS02/RS03/RS05 physical parameters | [📖](scripts/measurements/) |
+| `measurements` | Read joint values and measure RS00/RS02/RS03/RS05/RS10P physical parameters | [📖](scripts/measurements/) |
 | `motor_control` | Motor drive and hardware integration | [📖](scripts/motor_control/) |
 
 <br>
