@@ -561,7 +561,7 @@ python3 scripts/measurements/rs10p_decode/analyze_rs10p_decode.py scripts/measur
 
 ### `read_joint_values.py`
 
-Reads the type `0x11` mechanical position of each motor, grouped by CAN channel; it never enables a motor.
+Reads the type `0x11` mechanical position of each motor, grouped by CAN channel, and the motor temperature (0x3006, about once a second; `n/a` when a motor does not answer it); it never enables a motor.
 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
@@ -591,7 +591,7 @@ python3 scripts/measurements/joint/read_joint_values.py \
 
 | Output | Description |
 | --- | --- |
-| `--csv` file | `time_s`, `unix_time`, `channel`, `motor_id`, `joint`, `position_rad` (empty: no response) |
+| `--csv` file | `time_s`, `unix_time`, `channel`, `motor_id`, `joint`, `position_rad` (empty: no response), `temp_c` (empty: not read this cycle or no answer) |
 
 <br>
 
