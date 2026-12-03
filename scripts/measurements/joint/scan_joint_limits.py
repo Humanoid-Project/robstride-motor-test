@@ -18,6 +18,8 @@ from common import (
     channel_for_id, disarm_can_watchdog, install_stop_signals, joint_limit_for,
 )
 from bench_config import control_gains
+from motion_guard import MODE_RUNNING, cleanup_signals_masked
+from motor_selection import BusOpenError
 from robonex_sdk_py.robstride.motor import FeedbackHub
 from robonex_sdk_py.robot.robots import get_robot
 from robonex_sdk_py.safety.foot_roll import foot_roll
@@ -29,7 +31,6 @@ DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "joint_limit
 DEFAULT_TIMEOUT = 0.1
 DEFAULT_INTERVAL = 0.1
 
-LEG_IDS = tuple(range(1, 13))
 LEGS = {"left": tuple(range(1, 7)), "right": tuple(range(7, 13))}
 HOLD_TARGET = 0.0
 EDGE_SLACK = math.radians(4.0)
@@ -414,6 +415,8 @@ class LegScan:
             if m.last_fault:
                 names = ", ".join(feedback_fault_names(m.last_fault))
                 return f"ID {i} reports fault flags 0x{m.last_fault:02X} ({names})"
+            if m.last_mode_status != MODE_RUNNING:
+                return f"ID {i} left run mode (mode {m.last_mode_status})"
             mode = self.mode[i]
             if mode not in ("hold", "ramp"):
                 continue
@@ -459,11 +462,15 @@ class LegScan:
         deadline = time.monotonic() + 0.3
         while time.monotonic() < deadline:
             self.cycle(guard=False)
-            if all(m.last_position is not None for m in self.motors.values()):
+            if all(m.last_position is not None and m.last_mode_status == MODE_RUNNING
+                   for m in self.motors.values()):
                 break
         missing = [i for i, m in self.motors.items() if m.last_position is None]
         if missing:
             raise Abort(f"no type 0x02 feedback from IDs {missing}; nothing moves")
+        idle = [i for i, m in self.motors.items() if m.last_mode_status != MODE_RUNNING]
+        if idle:
+            raise Abort(f"IDs {idle} are not in run mode after enable; nothing moves")
         starts = {i: m.last_position for i, m in self.motors.items()}
         problems = [ramp_problem(i, starts[i], self.hold[i], self.args.limit_margin) for i in self.held]
         problems += roll_status(starts, self.measured)[0]
@@ -602,7 +609,10 @@ def open_channels(args, motor_ids):
     channels = []
     try:
         for name in sorted({channel_for_id(i) for i in motor_ids}):
-            bus = can.Bus(channel=name, interface=args.interface)
+            try:
+                bus = can.Bus(channel=name, interface=args.interface)
+            except (OSError, can.CanError) as error:
+                raise BusOpenError(name, error) from error
             motors = [Motor(bus, i, SPECS[MOTOR_MODEL[i]], host_id=args.host_id)
                       for i in motor_ids if channel_for_id(i) == name]
             channels.append(Channel(name, bus, motors, args.host_id))
@@ -630,21 +640,19 @@ def enable_all(scan, args):
 
 
 def shutdown_all(channels):
-    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
-    try:
+    with cleanup_signals_masked():
         for ch in channels:
             for m in ch.motors:
                 try:
                     m.stop()
                 except Exception as error:
-                    print(f"Stop frame for ID {m.motor_id} failed: {error}")
-                disarm_can_watchdog(m)
+                    print(f"Stop frame for ID {m.motor_id} failed: {error}; its CAN watchdog stays armed")
+                else:
+                    disarm_can_watchdog(m)
             try:
                 ch.bus.shutdown()
             except Exception as error:
                 print(f"[{ch.name}] shutdown failed: {error}")
-    finally:
-        signal.signal(signal.SIGINT, previous)
 
 
 def print_leg_summary(scan, aborted):
@@ -717,7 +725,11 @@ def main(argv=None):
         return 1
     if not confirm_hold(args, measured, held):
         return 1
-    return run_hold(args, measured, held)
+    try:
+        return run_hold(args, measured, held)
+    except BusOpenError as error:
+        print(f"ERROR: {error}")
+        return 1
 
 
 if __name__ == "__main__":

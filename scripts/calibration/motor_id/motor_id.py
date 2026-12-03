@@ -315,7 +315,12 @@ def run_set(args):
     buses = {}
     try:
         for channel in selected_channels(args, expected_ids_by_channel()):
-            buses[channel] = open_bus(channel)
+            try:
+                buses[channel] = open_bus(channel)
+            except MotorIdError as exc:
+                if args.can:
+                    raise
+                print(f"{channel}: skipped - {exc}")
         matches = []
         for channel, candidate_bus in buses.items():
             result = probe_motor(candidate_bus, args.current_id, QUERY_TIMEOUT)

@@ -23,8 +23,8 @@ from common import (
     RUN_MODE_INDEX, RUN_MODE_OPERATION, MECH_POS_INDEX, FAULT_STA_INDEX,
     Motor, channel_for_id, fault_word_text, active_brake,
     validate_args, report_invalid_args,
-    JOINT_LIMITS_RAD, DEFAULT_LIMIT_MARGIN_RAD, joint_limit_for, exceeds_joint_limit, exceeds_stop_limit, MOTOR_MODEL,
-    add_can_timeout_option, can_timeout_problem, arm_can_watchdog, install_stop_signals,
+    JOINT_LIMITS_RAD, DEFAULT_LIMIT_MARGIN_RAD, exceeds_joint_limit, exceeds_stop_limit, MOTOR_MODEL,
+    add_can_timeout_option, can_timeout_problem, arm_can_watchdog, disarm_can_watchdog, install_stop_signals,
 )
 from bench_config import DEFAULT_JOINT_POS, control_gains
 from robonex_sdk_py.robstride.motor import FeedbackHub
@@ -85,7 +85,7 @@ def parse_args():
         start_torque=0.02, step=0.02, probe_time=0.3,
         move_threshold=0.03, max_vel=3.0, max_time=30.0,
         settle_pos_tol=0.01, settle_time=0.3, settle_timeout=5.0,
-        settle_max_vel=3.0, feedback_timeout=0.3, out=None,
+        settle_max_vel=3.0, feedback_timeout=0.3,
         limit_margin=DEFAULT_LIMIT_MARGIN_RAD,
     )
     args = resolve_model(p, p.parse_args())
@@ -226,6 +226,8 @@ class HeldMotor:
                 hold.motor.stop()
             except Exception as error:
                 print(f"Stop frame for hold ID {hold.motor.motor_id} failed: {error}")
+            else:
+                disarm_can_watchdog(hold.motor)
         self.motor.stop()
 
 
@@ -306,12 +308,10 @@ def approach(held, targets, starts, args):
             release_holds(held)
 
 
-def wait_settled(motor, hold_pos, args):
-
+def wait_settled(motor, args):
     deadline = time.monotonic() + args.settle_timeout
     ref_pos = None
     ref_time = time.monotonic()
-    last_pos = hold_pos
     misses = 0
     last_print = 0.0
     while time.monotonic() < deadline:
@@ -323,18 +323,22 @@ def wait_settled(motor, hold_pos, args):
             status = f"No reply (miss {misses})"
         else:
             _, pos, vel, tq, temp, fault = fb
-            last_pos = pos
             if abs(vel) >= args.settle_max_vel:
                 print()
                 print(f"EMERGENCY STOP: |vel|={vel:+.3f} rad/s exceeds {args.settle_max_vel}.")
                 motor.stop()
+                return None
+            problem = motor.hold_problem() if hasattr(motor, "hold_problem") else None
+            if problem:
+                print()
+                print(f"ERROR: {problem} while settling.")
                 return None
             if ref_pos is None or abs(pos - ref_pos) > args.settle_pos_tol:
                 ref_pos = pos
                 ref_time = now
             elif now - ref_time >= args.settle_time:
                 print()
-                return last_pos
+                return pos
             status = f"pos={pos:+.4f} rad  quiet={now - ref_time:4.2f}/{args.settle_time:.2f}s"
         if now - last_print >= 0.1:
             print(f"\r  {status}    ", end="", flush=True)
@@ -473,8 +477,8 @@ def capture_once(args, sign, run_index):
     pos_start = None
     targets = {}
     plain = not args.hold_ids and args.pose == "current"
-    return_target = 0.0
-    may_return = plain
+    return_target = None
+    may_return = False
     try:
         motor = Motor(bus, args.motor_id, spec, host_id=args.host_id)
         hold_motors = [Motor(bus, i, SPECS[MOTOR_MODEL[i]], host_id=args.host_id) for i in args.hold_ids]
@@ -494,8 +498,9 @@ def capture_once(args, sign, run_index):
             print("WARNING: Fault register 0x3022 could not be read (no reply, or the read failed).")
         print(f"Position: {math.degrees(initial_pos):+.2f} deg, fault {fault_word_text(fault_reg, args.model)}")
 
-        if not arm_can_watchdog(motor, args.can_timeout_ms):
-            return 1, None, "watchdog_not_armed"
+        for m in [motor] + hold_motors:
+            if not arm_can_watchdog(m, args.can_timeout_ms):
+                return 1, None, "watchdog_not_armed"
 
         for m in [motor] + hold_motors:
             m.write_param_u8(RUN_MODE_INDEX, RUN_MODE_OPERATION)
@@ -537,13 +542,16 @@ def capture_once(args, sign, run_index):
                 return 1, None, "approach_failed"
             may_return = True
 
-        pos_start = wait_settled(active, initial_pos, args)
+        pos_start = wait_settled(active, args)
         if pos_start is None:
             print("ERROR: The motor did not settle before the safety timeout.")
             may_return = False
             active.stop()
             return 1, None, "not_settled"
         print(f"Settled at {pos_start:+.4f} rad; torque search")
+        if plain:
+            return_target = pos_start
+            may_return = True
         if held is not None:
             problem = held.hold_problem()
             if problem:
@@ -561,18 +569,17 @@ def capture_once(args, sign, run_index):
             return 1, None, "initial_joint_limit"
 
         rows, stop_reason, torque_at_stop = run_search(active, pos_start, args)
-        if stop_reason in ("hold_lost", "keyboard_interrupt") and not plain:
+        if stop_reason in ("hold_lost", "keyboard_interrupt"):
             may_return = False
     except KeyboardInterrupt:
         print("\nInterrupted.")
         stop_reason = "keyboard_interrupt"
-        if not plain:
-            may_return = False
+        may_return = False
     finally:
         def return_home(m):
             return return_to_zero(m, target=return_target)
         steps = (active_brake, return_home) if may_return else (active_brake,)
-        if not may_return and not plain:
+        if not may_return:
             print("Braking only; no return move.")
         if held is not None:
             if not may_return:
@@ -586,6 +593,8 @@ def capture_once(args, sign, run_index):
                         m.stop()
                     except Exception as error:
                         print(f"Stop frame for ID {m.motor_id} failed: {error}")
+                    else:
+                        disarm_can_watchdog(m)
             finally:
                 signal.signal(signal.SIGINT, previous)
             shutdown_motor(motor, bus, steps)
@@ -682,12 +691,7 @@ def main():
     if report_invalid_args(problems):
         return 1
 
-    for sign in args.signs:
-        args.sign = sign
-        if report_invalid_args(validate_args(args, args.model, ARG_CHECKS)):
-            return 1
-    if args.start_torque > args.max_torque:
-        print("ERROR: Internal start torque exceeds maximum torque.")
+    if report_invalid_args(validate_args(args, args.model, ARG_CHECKS)):
         return 1
     if not confirm(args, args.model):
         return 1

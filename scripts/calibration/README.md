@@ -48,13 +48,12 @@ python3 scripts/calibration/motor_id/motor_id.py set --can can4 --current-id 127
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
 | - | `--ids` | All motors | Motors to zero: IDs, groups (`legs`, `head`, `arms`, …) or joint names |
-| - | `--pos-range` | `1` | Set the power-on angle range (`0`: `0..2π`, `1`: `-π..π`) |
-| - | `--save` | Off | Persist the zero and angle range to flash |
+| - | `--save` | Off | Persist the zero and the `-π..π` power-on angle range to flash |
 
 ```bash
 # Example
 python3 scripts/calibration/zero_position/zero_position.py
 python3 scripts/calibration/zero_position/zero_position.py --ids 4,10
 python3 scripts/calibration/zero_position/zero_position.py --ids head
-python3 scripts/calibration/zero_position/zero_position.py --pos-range 1
+python3 scripts/calibration/zero_position/zero_position.py --ids head --save
 ```

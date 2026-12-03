@@ -211,9 +211,14 @@ for c in "${CHANNELS[@]}"; do
     *ERROR-ACTIVE*) ;;
     *) FAIL=1 ;;
   esac
+  bitrate=$(ip -details link show "$c" 2>/dev/null | grep -o 'bitrate [0-9]*' | head -1 | cut -d' ' -f2)
+  if [ -n "$bitrate" ] && [ "$bitrate" != 1000000 ]; then
+    echo "  $c: bitrate $bitrate, expected 1000000"
+    FAIL=1
+  fi
 done
 if [ "$FAIL" = 1 ] && [ "$DRY" = 0 ]; then
-  echo "not every channel is ERROR-ACTIVE: check that channel's cable, termination and motor power, then run '$0 re'"
+  echo "not every channel is ERROR-ACTIVE at 1 Mbps: check that channel's cable, termination and motor power, then run '$0 re'"
   exit 1
 fi
 exit 0
