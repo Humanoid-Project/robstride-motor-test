@@ -65,7 +65,6 @@ COLUMNS = ["t_s", "phase", "temp_c", "pos_rad", "vel_rad_s", "torque_nm", "iq_a"
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description="Hold one motor under load and log its temperature with stop rules.")
     p.add_argument("--motor-id", type=lambda v: int(v, 0), required=True)
-    p.add_argument("--model", choices=list(SPECS.keys()), default=None)
     p.add_argument("--kp", type=finite_float, required=True, help="Position gain of the hold, at most the model's kp_max")
     p.add_argument("--kd", type=finite_float, required=True, help="Velocity gain of the hold, at most the model's kd_max")
     p.add_argument("--tau-ff", type=finite_float, default=0.0,

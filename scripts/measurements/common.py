@@ -173,9 +173,9 @@ def return_to_position(motor, target, timeout=2.5, kp=15.0, kd=3.0, pos_tol=0.02
 def resolve_model(parser, args):
     joint = MOTOR_BY_ID.get(args.motor_id)
     if joint is None:
-        if args.model is None:
-            parser.error(f"ID {args.motor_id} is not a RoboNex joint; pass --model explicitly")
-        return args
+        parser.error(f"ID {args.motor_id} is not a motor of the robot")
+    args.model = joint.motor_model
+    return args
     if args.model is None:
         args.model = joint.motor_model
     elif args.model != joint.motor_model:

@@ -210,7 +210,6 @@ def runtime_limits(args):
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description="Measure command-to-torque latency with kernel CAN timestamps.")
     p.add_argument("--motor-id", type=lambda v: int(v, 0), required=True)
-    p.add_argument("--model", choices=list(SPECS.keys()), default=None)
     p.add_argument("--kp", type=float, required=True, help="Position gain to hold with")
     p.add_argument("--kd", type=float, required=True, help="Velocity gain to hold with")
     p.add_argument("--step-kind", choices=["torque", "velocity", "position"], default="torque",

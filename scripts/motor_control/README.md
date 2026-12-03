@@ -5,7 +5,6 @@
 ```text
 motor_control/
 ├── README.md
-├── motor_run_gui.py
 ├── set_motor_pose.py
 └── set_motor_zero_pose.py
 ```
@@ -45,19 +44,4 @@ Same as `set_motor_pose.py`, but every selected motor goes to 0 rad and holds th
 # Example
 python3 scripts/motor_control/set_motor_zero_pose.py --ids 1,3,4,7,9,10
 python3 scripts/motor_control/set_motor_zero_pose.py --ids left_leg
-```
-
-<br>
-
-### `motor_run_gui.py`
-
-| Command | Option | Default | Description |
-| --- | --- | --- | --- |
-| - | `--motor-id` | `5` | Select one motor or two motors on the same CAN channel (any registered ID `1`–`12`, `16`–`27`) |
-
-```bash
-# Example
-python3 scripts/motor_control/motor_run_gui.py --motor-id 4
-python3 scripts/motor_control/motor_run_gui.py --motor-id 5 6
-python3 scripts/motor_control/motor_run_gui.py --motor-id 16
 ```

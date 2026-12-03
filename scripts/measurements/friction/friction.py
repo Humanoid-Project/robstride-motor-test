@@ -66,7 +66,6 @@ def positive_int(value):
 def parse_args():
     p = argparse.ArgumentParser(description="Measure and analyze motor breakaway friction.")
     p.add_argument("--motor-id", type=lambda v: int(v, 0), required=True)
-    p.add_argument("--model", choices=list(SPECS.keys()), default=None)
     p.add_argument("--signs", type=int, nargs="+", choices=[1, -1], default=[1, -1],
                    help="Motor torque directions")
     p.add_argument("--repeats", type=positive_int, default=1, help="Repeats per direction")

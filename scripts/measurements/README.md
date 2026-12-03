@@ -64,7 +64,6 @@ Armature is the rotational inertia that resists angular acceleration, measured i
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
 | - | `--motor-id` | `Required` | Select the motor |
-| - | `--model` | `Auto from ID` | `rs00`, `rs02`, `rs03`, `rs05` or `rs10p`; must match the ID, required only for an unregistered ID |
 | - | `--torques` | `Required` | Set test torques in N·m |
 | - | `--repeats` | `1` | Set repeats per torque |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
@@ -73,7 +72,7 @@ Armature is the rotational inertia that resists angular acceleration, measured i
 
 ```bash
 # Example
-python3 scripts/measurements/armature/armature.py --motor-id 11 --model rs02 --torques 0.3 0.5 1.0
+python3 scripts/measurements/armature/armature.py --motor-id 11 --torques 0.3 0.5 1.0
 ```
 
 <br>
@@ -116,7 +115,6 @@ Damping is the velocity-proportional resisting torque, measured in N·m/(rad/s).
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
 | - | `--motor-id` | `Required` | Select the motor |
-| - | `--model` | `Auto from ID` | `rs00`, `rs02`, `rs03`, `rs05` or `rs10p`; must match the ID, required only for an unregistered ID |
 | - | `--speeds` | `Required` | Set test speeds in rad/s; a run is refused when \|speed\| × (0.5 s + `--hold-time`) does not fit before the joint limit |
 | - | `--repeats` | `1` | Set repeats per speed |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
@@ -126,7 +124,7 @@ Damping is the velocity-proportional resisting torque, measured in N·m/(rad/s).
 
 ```bash
 # Example
-python3 scripts/measurements/damping/damping.py --motor-id 4 --model rs03 --speeds 0.15 0.20 0.28
+python3 scripts/measurements/damping/damping.py --motor-id 4 --speeds 0.15 0.20 0.28
 
 # Unloaded motor on the bench
 python3 scripts/measurements/damping/damping.py --motor-id 5 --ignore-joint-limit --max-turns 1.2 --speeds 0.5 -0.5 1 -1 2 -2 3 -3 --repeats 2
@@ -152,7 +150,6 @@ Friction is the breakaway torque required to start a stationary joint moving, me
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
 | - | `--motor-id` | `Required` | Select the motor |
-| - | `--model` | `Auto from ID` | `rs00`, `rs02`, `rs03`, `rs05` or `rs10p`; must match the ID, required only for an unregistered ID |
 | - | `--signs` | `1 -1` | Select positive (`1`) or negative (`-1`) motor torque directions |
 | - | `--repeats` | `1` | Set repeats per direction |
 | - | `--max-torque` | `1.0` | Torque search upper bound in N·m; the time limit grows with it |
@@ -163,7 +160,7 @@ Friction is the breakaway torque required to start a stationary joint moving, me
 
 ```bash
 # Example
-python3 scripts/measurements/friction/friction.py --motor-id 4 --model rs03
+python3 scripts/measurements/friction/friction.py --motor-id 4
 
 python3 scripts/measurements/friction/friction.py --motor-id 11 --repeats 3 --max-torque 3
 
@@ -193,7 +190,6 @@ kp is the position gain the joint actually honours, as a fraction of the value c
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
 | - | `--motor-id` | `Required` | Select the motor |
-| - | `--model` | `Auto from ID` | `rs00`, `rs02`, `rs03`, `rs05` or `rs10p`; must match the ID, required only for an unregistered ID |
 | - | `--kp` | `Required` | Set the position gain to command; at most the model's frame range (500, RS03 5000), and kp x max offset at most its peak torque |
 | - | `--offsets-deg` | `-6 -4 -2 2 4 6` | Set step offsets from the reference, in degrees |
 | - | `--repeats` | `2` | Set repeats per offset |
@@ -203,7 +199,7 @@ kp is the position gain the joint actually honours, as a fraction of the value c
 
 ```bash
 # Example
-python3 scripts/measurements/kp/kp.py --motor-id 4 --model rs03 --kp 100
+python3 scripts/measurements/kp/kp.py --motor-id 4 --kp 100
 ```
 
 <br>
@@ -227,23 +223,16 @@ velocity target is stepped, so the joint shifts by kd * vel_target / kp without 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
 | - | `--motor-id` | `Required` | Select the motor |
-| - | `--model` | `Auto from ID` | `rs00`, `rs02`, `rs03`, `rs05` or `rs10p`; must match the ID, required only for an unregistered ID |
 | - | `--kp` | `Required` | Set the position gain to hold with; at most the model's frame range (500, RS03 5000) |
 | - | `--kd` | `Required` | Set the velocity gain to command; at most the model's frame range (5, RS03 100) |
 | - | `--vel-targets` | `-1.0 -0.5 0.5 1.0` | Set velocity targets in rad/s; within the model's speed range, and kd × \|v\| at most its peak torque |
 | - | `--repeats` | `2` | Set repeats per target |
 | - | `--ignore-joint-limit` | Off | Disable joint-limit checks |
-| - | `--ramp-time` | `0.5` | Set seconds to ramp the velocity target in; near `0.02` measures latency |
-| - | `--sample-all` | Off | Record the whole hold instead of the settled window |
 | - | `--can-timeout-ms` | `1000` | Motor CAN watchdog for the run (0x7028, not saved, cleared after the run); `0` turns it off |
 
 ```bash
 # Example
-python3 scripts/measurements/kd/kd.py --motor-id 4 --model rs03 --kp 100 --kd 2.0
-
-# Latency variant
-python3 scripts/measurements/kd/kd.py --motor-id 4 --model rs03 --kp 100 --kd 2.0 \
-  --ramp-time 0.02 --sample-all
+python3 scripts/measurements/kd/kd.py --motor-id 4 --kp 100 --kd 2.0
 ```
 
 <br>
@@ -269,7 +258,6 @@ Latency is the time from a command frame leaving the CAN adapter to the motor's 
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
 | - | `--motor-id` | `Required` | Select the motor |
-| - | `--model` | `Auto from ID` | `rs00`, `rs02`, `rs03`, `rs05` or `rs10p`; must match the ID, required only for an unregistered ID |
 | - | `--kp` | `Required` | Set the position gain to hold with |
 | - | `--kd` | `Required` | Set the velocity gain to hold with |
 | - | `--step-kind` | `torque` | `torque` steps the feed-forward torque, `velocity` steps the velocity target (torque kd·v), `position` steps the position target (torque kp·step) |
@@ -287,7 +275,7 @@ Latency is the time from a command frame leaving the CAN adapter to the motor's 
 
 ```bash
 # Example
-python3 scripts/measurements/latency/latency.py --motor-id 4 --model rs03 --kp 100 --kd 2.0
+python3 scripts/measurements/latency/latency.py --motor-id 4 --kp 100 --kd 2.0
 
 # Velocity-target step through kd
 python3 scripts/measurements/latency/latency.py --motor-id 9 --kp 100 --kd 2.0 --step-kind velocity --vel-steps 0.5 -0.5 1.0 -1.0
@@ -492,7 +480,6 @@ python3 scripts/measurements/torque/torque.py --ids 25
 | Command | Option | Default | Description |
 | --- | --- | --- | --- |
 | - | `--motor-id` | `Required` | Select the motor |
-| - | `--model` | `Auto from ID` | `rs00`, `rs02`, `rs03`, `rs05` or `rs10p`; must match the ID, required only for an unregistered ID |
 | - | `--kp` | `Required` | Set the hold position gain, at most the model's kp_max |
 | - | `--kd` | `Required` | Set the hold velocity gain, at most the model's kd_max |
 | - | `--tau-ff` | `0.0` | Set a feed-forward torque in N·m, ramped in over 2 s, at most the model's rated torque |

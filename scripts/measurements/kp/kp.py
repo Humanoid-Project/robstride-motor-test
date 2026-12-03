@@ -54,7 +54,6 @@ ARG_CHECKS = [("kp", "positive"), ("kd", "positive"), ("settle-time", "positive"
 def parse_args():
     p = argparse.ArgumentParser(description="Measure a joint's effective position gain.")
     p.add_argument("--motor-id", type=lambda v: int(v, 0), required=True)
-    p.add_argument("--model", choices=list(SPECS.keys()), default=None)
     p.add_argument("--kp", type=float, required=True,
                    help="Position gain to command; the measurement checks whether the joint honours it")
     p.add_argument("--offsets-deg", type=finite_float, nargs="+",

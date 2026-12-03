@@ -46,7 +46,6 @@ def positive_int(value):
 def parse_args():
     p = argparse.ArgumentParser(description="Measure and analyze motor armature response.")
     p.add_argument("--motor-id", type=lambda v: int(v, 0), required=True)
-    p.add_argument("--model", choices=list(SPECS.keys()), default=None)
     p.add_argument("--torques", type=finite_float, nargs="+", required=True,
                    help="Signed feedforward torques in N*m")
     p.add_argument("--repeats", type=positive_int, default=1, help="Repeats per torque")

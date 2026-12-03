@@ -42,7 +42,6 @@ ARG_CHECKS = [("kp", "positive"), ("kd", "positive"), ("settle-time", "positive"
 def parse_args():
     p = argparse.ArgumentParser(description="Measure a joint's effective velocity gain.")
     p.add_argument("--motor-id", type=lambda v: int(v, 0), required=True)
-    p.add_argument("--model", choices=list(SPECS.keys()), default=None)
     p.add_argument("--kp", type=float, required=True, help="Position gain to hold with")
     p.add_argument("--kd", type=float, required=True,
                    help="Velocity gain to command; the measurement checks whether it is honoured")
@@ -50,14 +49,9 @@ def parse_args():
                    help="Velocity targets in rad/s; the joint does not actually run at these")
     p.add_argument("--repeats", type=int, default=2)
     p.add_argument("--ignore-joint-limit", action="store_true")
-    p.add_argument("--ramp-time", type=float, default=0.5,
-                   help="Seconds to ramp the velocity target in. Set near 0.02 for a step, which "
-                        "turns the capture into a command-to-response latency measurement")
-    p.add_argument("--sample-all", action="store_true",
-                   help="Record the whole hold, not just the settled window (needed for latency)")
     add_can_timeout_option(p)
     p.set_defaults(interface=DEFAULT_INTERFACE, host_id=HOST_ID,
-                   settle_time=1.0, sample_time=0.5,
+                   ramp_time=0.5, settle_time=1.0, sample_time=0.5,
                    feedback_timeout=0.3, limit_margin=DEFAULT_LIMIT_MARGIN_RAD, out=None)
     return resolve_model(p, p.parse_args())
 
@@ -109,7 +103,7 @@ def hold(motor, pos_target, vel_target, args, duration, collect, vel_start=0.0):
             return None, f"fault flags 0x{int(fault):02X} in the feedback"
         if not args.ignore_joint_limit and exceeds_stop_limit(pos, args.motor_id, args.limit_margin):
             return None, "joint_limit"
-        if collect and (args.sample_all or (now >= sample_from and alpha >= 1.0)):
+        if collect and now >= sample_from and alpha >= 1.0:
             rows.append((round(now - began, 5), round(vt, 5), pos_target, vel_target,
                          pos, vel, tq, temp, motor.last_mode_status))
         print(f"\r  vel_t={vel_target:+5.2f}  pos_err={math.degrees(pos_target-pos):+6.2f}deg  "
